@@ -10,7 +10,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json && tsc -p tsconfig.renderer.json",
-    "prepare": "node -e \"const p=require('./package.json'); if (p.scripts && p.scripts.build) require('child_process').execSync(p.scripts.build, { stdio: 'inherit' })\"",
+    "prepare": "node scripts/prepare-install.mjs",
     "watch": "tsc -p tsconfig.json --watch",
     "icon": "tsc -p tsconfig.json && electron out/tools/make-icon.js",
     "package": "npm run dist",
@@ -101,7 +101,8 @@
       "!renderer/dist/**/*.map",
       "package.json",
       "TERMS.md",
-      "CHANGELOG.md"
+      "CHANGELOG.md",
+      "scripts/prepare-install.mjs"
     ],
     "win": {
       "target": [
@@ -190,7 +191,9 @@
     "LICENSE",
     "TERMS.md",
     "CHANGELOG.md",
-    "docs/unused-code/**"
+    "docs/unused-code/**",
+    "tsconfig.cli.json",
+    "scripts/prepare-install.mjs"
   ],
   "optionalDependencies": {
     "electron": "^33.2.1",
