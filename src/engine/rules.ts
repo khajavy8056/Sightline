@@ -383,13 +383,11 @@ export async function auditRules(
     const path = t.path;
     const explicitRule = explicit.find((p) => (p.url.includes('*') ? pathPattern(p.url).test(path) : urlPath(p.url) === path));
     if (explicitRule) {
-      const robotsDisallowed = (config.robots?.mustNotIncludeDisallow ?? []).some((allowed) => allowed === path || path.startsWith(allowed)) && disallowLines.some((d) => path === d || path.startsWith(d.endsWith('/') ? d : d + '/'));
-      applyPageRule(checks, t, explicitRule, 'page', Boolean(robotsDisallowed), config, globalSchema);
+      applyPageRule(checks, t, explicitRule, 'page', Boolean(robots?.isBlocked(path)), config, globalSchema);
     } else if (discoveredRules.has(targets[i])) {
       // Discovered from the sitemap: one rule per matching group (services, blog, …).
-      const robotsAllowed = !disallowLines.some((d) => path === d || path.startsWith(d.endsWith('/') ? d : d + '/'));
       for (const { rule: dr, label } of discoveredRules.get(targets[i])!) {
-        applyPageRule(checks, t, dr, `discover-${label}`, !robotsAllowed, config, globalSchema);
+        applyPageRule(checks, t, dr, `discover-${label}`, Boolean(robots?.isBlocked(path)), config, globalSchema);
       }
     } else if (pageUrls.includes(t.url)) {
       // An extra page passed on the command line: only check that it loads and is indexable.
