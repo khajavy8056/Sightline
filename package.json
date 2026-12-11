@@ -34,7 +34,8 @@
     "thumbnail": "tsc -p tsconfig.json && electron out/tools/make-thumbnail.js",
     "prepublishOnly": "npm run build",
     "audit": "node out/cli/sightline.js audit --config ./sightline.config.mjs",
-    "init:pishkan": "node out/cli/sightline.js init --preset pishkan --out ./sightline.config.mjs"
+    "init:pishkan": "node out/cli/sightline.js init --preset pishkan --out ./sightline.config.mjs",
+    "web:install": "npm --prefix web install"
   },
   "keywords": [
     "seo",

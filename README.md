@@ -449,8 +449,11 @@ npm install -D @pishkan/seo-guard@git+https://github.com/<YOUR_ORG>/<YOUR_SIGHTL
 npm install -D git+https://github.com/<YOUR_ORG>/<YOUR_SIGHTLINE_FORK>.git
 ```
 
-Installing from Git runs the package's `prepublishOnly` → `npm run build`, so `out/` and `presets/`
-are ready and the `sightline` binary is linked into `node_modules/.bin`.
+Installing from Git runs the package's `prepare` script, which builds `out/` (so the `sightline`
+binary in `node_modules/.bin` works immediately) and ships `presets/`. Electron is an **optional**
+dependency here: it is a ~200 MB download that a project installing this package for SEO checks
+does not need, so the install builds only the engine, CLI and MCP server. All you need is Node 20+
+and the three build dependencies (`typescript`, `@types/node`, `cheerio`), which `npm` installs for you.
 
 ### 2. Write the config (one command)
 
@@ -467,7 +470,7 @@ Set `baseUrl` in the generated file (`http://localhost:3000` for local, your sta
   "scripts": {
     "seo:check": "sightline audit --config ./sightline.config.mjs",
     "seo:report": "sightline audit --config ./sightline.config.mjs --html ./seo-report/index.html --json ./seo-report/report.json --markdown ./seo-report/report.md",
-    "seo:web": "npm --prefix ./node_modules/@pishkan/seo-guard run web",
+    "seo:web": "npm --prefix ./node_modules/@pishkan/seo-guard run web:install && npm --prefix ./node_modules/@pishkan/seo-guard run web",
     "seo:init": "sightline init --preset pishkan --out ./sightline.config.mjs"
   }
 }
@@ -481,7 +484,8 @@ npm run seo:report           # standalone HTML + JSON + Markdown in ./seo-report
 npm run seo:web              # the graphical web app on :3000 (audits through the HTTP API)
 ```
 
-> `seo:web` runs the full Next.js web/desktop-style UI. For a quick, dependency-free view open the
+> `seo:web` runs the Next.js web UI (the first run installs `web/`'s own dependencies; it listens on
+> the port Next.js picks and audits through the HTTP API). For a quick, dependency-free view open the
 > `seo-report/index.html` file written by `seo:report` — it is standalone (no server, no assets),
 > includes the "Project rules" section with a pass/fail verdict and a per-page problem table.
 
