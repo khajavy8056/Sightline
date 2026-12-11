@@ -8,6 +8,7 @@ export const CATEGORY_NAMES: Record<SL.CategoryKey, string> = {
   seo: 'SEO', hreflang: 'Hreflang', links: 'Links', website: 'Website health', performance: 'Performance',
   cloudflare: 'Cloudflare & DNS', mobile: 'iPhone & iPad', memory: 'Memory leaks',
   lighthouse: 'Lighthouse', coverage: 'Code coverage', security: 'Cloudflare security', secrets: 'Exposed secrets',
+  rules: 'Project rules',
 };
 
 const CATEGORY_DESC: Record<SL.CategoryKey, string> = {
@@ -23,9 +24,10 @@ const CATEGORY_DESC: Record<SL.CategoryKey, string> = {
   coverage: 'How much of the downloaded JavaScript and CSS the page actually uses.',
   security: 'What attackers can see and reach from outside: security headers, email spoofing, subdomain takeover, exposed origin servers and Cloudflare WAF protection.',
   secrets: 'API keys, passwords and private files that anyone can download from the site, its scripts and source maps.',
+  rules: 'Whether the site obeys this project\'s own rules: which pages must be indexable, which must stay private, and what the sitemap and robots.txt must say.',
 };
 
-const ORDER: SL.CategoryKey[] = ['lighthouse', 'seo', 'performance', 'coverage', 'mobile', 'memory', 'website', 'links', 'hreflang', 'cloudflare', 'security', 'secrets'];
+const ORDER: SL.CategoryKey[] = ['rules', 'lighthouse', 'seo', 'performance', 'coverage', 'mobile', 'memory', 'website', 'links', 'hreflang', 'cloudflare', 'security', 'secrets'];
 const RANK: Record<SL.Status, number> = { fail: 0, warn: 1, pass: 2, info: 3 };
 const STATUS_LABEL: Record<SL.Status, string> = { pass: 'Passed', warn: 'Warning', fail: 'Failed', info: 'Info' };
 
@@ -109,6 +111,7 @@ export function renderHtmlReport(report: SL.Report, options: ReportOptions = {})
         <div>
           <div class="cover-grade">${gradeWord(report.score)}</div>
           <div class="cover-counts">${totals.fail} issues to fix · ${totals.warn} warnings · ${totals.pass} checks passed</div>
+          ${report.configCheck ? `<div class="cover-counts">${report.configCheck.ok ? 'Project rules: all pass' : `Project rules: ${report.configCheck.fails} failed`}</div>` : ''}
           <div class="cover-counts">${cats.length} areas audited on ${esc(date.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }))}</div>
         </div>
       </div>
@@ -139,11 +142,32 @@ export function renderHtmlReport(report: SL.Report, options: ReportOptions = {})
       <p class="muted">The live page as it is now. If it stays blank, the site blocks embedding.</p></details>` : ''}
   </section>` : '';
 
+  const rules = report.categories.rules;
+  const rulesHero = rules ? (() => {
+    const v = report.configCheck;
+    const ok = v ? v.ok : rules.summary.fail === 0;
+    const rows = (report.ruleSummary ?? []).map((p) => `<tr><td>${esc(p.target)}</td><td>${p.fails ? `<span class="badge fail">${p.fails}</span>` : ''}${p.warns ? ` <span class="badge warn">${p.warns}</span>` : ''}</td></tr>`).join('');
+    return `<section class="page rules">
+      <h2>Project rules</h2>
+      <div class="rules-hero ${ok ? 'pass' : 'fail'}">
+        <div>
+          <div class="verdict">${ok ? 'All project rules pass' : `${v?.fails ?? rules.summary.fail} rule(s) failed`}</div>
+          <div class="meta">${report.config ? `${esc(report.config.path ?? report.config.preset ?? 'inline config')} · base ${esc(report.config.baseUrl)} · failOn ${esc(report.config.failOn)}` : 'sightline.config.mjs'}</div>
+        </div>
+        <div class="meta" style="margin-left:auto;text-align:right">${rules.summary.pass} passed · ${rules.summary.warn} warnings · ${rules.summary.fail} failed</div>
+      </div>
+      <p class="lead">These checks come from the project's own <code>sightline.config.mjs</code>: which pages must stay indexable, which must stay private, what robots.txt and the sitemap must contain, and which structured data each page needs.</p>
+      ${rows ? `<table class="rules-pages"><tr><th>Page</th><th>Problems</th></tr>${rows}</table>` : '<p>No page-level problems.</p>'}
+    </section>`;
+  })() : '';
+
   const sections = cats.map((c) => {
     const rows = [...c.checks].sort((a, z) => RANK[a.status] - RANK[z.status]).map((ch) => `
       <tr class="${ch.status}">
         <td class="st">${ICON[ch.status]}<span class="sr">${STATUS_LABEL[ch.status]}</span></td>
         <td><div class="t">${esc(ch.title)}</div><div class="d">${esc(ch.detail)}</div>
+          ${ch.current && ch.status !== 'pass' ? `<div class="cur"><b>Current:</b> ${esc(ch.current)}</div>` : ''}
+          ${ch.why && ch.status !== 'pass' ? `<div class="why"><b>Why it matters:</b> ${esc(ch.why)}</div>` : ''}
           ${ch.fix && ch.status !== 'pass' ? `<div class="fix"><b>How to fix:</b> ${esc(ch.fix)}</div>` : ''}
           ${ch.items.length ? `<ul>${ch.items.slice(0, 12).map((i) => `<li>${esc(i)}</li>`).join('')}${ch.items.length > 12 ? `<li>… and ${ch.items.length - 12} more</li>` : ''}</ul>` : ''}
         </td></tr>`).join('');
@@ -206,6 +230,19 @@ export function renderHtmlReport(report: SL.Report, options: ReportOptions = {})
   .pill { display:inline-block; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--on-brand); background:var(--brand); border-radius:999px; padding:2px 8px; vertical-align:1px; }
   .fix { color:var(--accent); margin-top:3px; }
   .fix b { color:var(--ink); }
+  .cur { color:#3a3a3c; margin-top:3px; }
+  .cur b, .why b { color:var(--ink); }
+  .why { color:var(--muted); margin-top:3px; }
+  .rules-hero { border:1px solid var(--hair); border-radius:16px; padding:18px 20px; margin:0 0 18px; display:flex; gap:20px; align-items:center; break-inside:avoid; }
+  .rules-hero.pass { border-color:#1f9d55; } .rules-hero.fail { border-color:#d93025; }
+  .rules-hero .verdict { font-family:${fontHeading}; font-size:22px; font-weight:700; }
+  .rules-hero.pass .verdict { color:#1f9d55; } .rules-hero.fail .verdict { color:#d93025; }
+  .rules-hero .meta { font-size:12px; color:var(--muted); }
+  .rules-pages { width:100%; font-size:12px; margin:6px 0 0; }
+  .rules-pages th { text-align:left; color:var(--muted); font-weight:600; padding:6px; border-bottom:1px solid var(--hair); }
+  .rules-pages td { padding:6px; border-top:1px solid var(--hair); }
+  .badge { display:inline-block; min-width:18px; text-align:center; border-radius:6px; padding:0 5px; font-size:10px; font-weight:700; color:#fff; }
+  .badge.fail { background:#d93025; } .badge.warn { background:#c77700; } .badge.ok { background:#1f9d55; }
 
   .shots { display:flex; gap:28px; align-items:flex-end; margin-top:16px; break-inside:avoid; }
   .shots figure { margin:0; }
@@ -277,6 +314,7 @@ export function renderHtmlReport(report: SL.Report, options: ReportOptions = {})
 </style></head><body>
 ${cover}
 ${summary}
+${rulesHero}
 ${preview}
 ${sections}
 ${testPlan(report)}

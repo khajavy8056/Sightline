@@ -1,8 +1,8 @@
 {
-  "name": "@zubair-hussain/sightline",
+  "name": "@pishkan/seo-guard",
   "productName": "Sightline",
-  "version": "1.1.1",
-  "description": "Free open-source website audit tool: SEO audit, Lighthouse-style scores, Core Web Vitals, accessibility (axe-core), broken link checker, hreflang validator, code coverage, memory leak detector, iPhone/iOS Safari mobile test and Cloudflare audit — desktop app, web app, CLI and MCP server.",
+  "version": "1.2.0",
+  "description": "Sightline-based SEO audit for Pishkan: config-driven rules (indexable/noindex, robots.txt, sitemap, JSON-LD validation) plus a CLI, a standalone HTML report and the original full website audit.",
   "main": "out/electron/main.js",
   "bin": {
     "sightline": "out/cli/sightline.js",
@@ -10,6 +10,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json && tsc -p tsconfig.renderer.json",
+    "prepare": "npm run build",
     "watch": "tsc -p tsconfig.json --watch",
     "icon": "tsc -p tsconfig.json && electron out/tools/make-icon.js",
     "package": "npm run dist",
@@ -31,7 +32,9 @@
     "web:build": "npm --prefix web run build",
     "privacy-pdf": "tsc -p tsconfig.json && electron out/tools/make-privacy-pdf.js",
     "thumbnail": "tsc -p tsconfig.json && electron out/tools/make-thumbnail.js",
-    "prepublishOnly": "npm run build"
+    "prepublishOnly": "npm run build",
+    "audit": "node out/cli/sightline.js audit --config ./sightline.config.mjs",
+    "init:pishkan": "node out/cli/sightline.js init --preset pishkan --out ./sightline.config.mjs"
   },
   "keywords": [
     "seo",
@@ -60,7 +63,12 @@
     "typescript",
     "qa",
     "test-cases",
-    "playwright"
+    "playwright",
+    "json-ld",
+    "structured-data",
+    "robots-txt",
+    "ci",
+    "pishkan"
   ],
   "license": "MIT",
   "dependencies": {
@@ -84,6 +92,7 @@
     },
     "files": [
       "out/**",
+      "presets/**",
       "!out/tools/**",
       "!out/**/*.map",
       "renderer/index.html",
@@ -177,7 +186,9 @@
     "!out/tools/**",
     "!out/electron/**",
     "!out/**/*.map",
+    "presets/**",
     "README.md",
+    "CONFIG.md",
     "LICENSE",
     "TERMS.md",
     "CHANGELOG.md",

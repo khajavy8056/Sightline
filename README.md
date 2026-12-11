@@ -57,17 +57,18 @@ See [`video/CREDITS.md`](video/CREDITS.md) for media credits.
 13. [Exposed-secrets scanner](#-exposed-secrets-scanner)
 14. [AI apps (MCP server)](#-ai-apps-mcp-server)
 15. [Command-line interface](#-command-line-interface)
-16. [Web version and HTTP API](#-web-version-and-http-api)
-17. [Security and privacy model](#-security-and-privacy-model)
-18. [Deployment](#-deployment)
-19. [Configuration reference](#-configuration-reference)
-20. [Project structure](#-project-structure)
-21. [Tech stack](#-tech-stack)
-22. [How Sightline compares](#-how-sightline-compares)
-23. [FAQ](#-faq)
-24. [Roadmap](#-roadmap)
-25. [Contributing](#-contributing)
-26. [License](#license)
+16. [Use in Pishkan](#-use-in-pishkan)
+17. [Web version and HTTP API](#-web-version-and-http-api)
+18. [Security and privacy model](#-security-and-privacy-model)
+19. [Deployment](#-deployment)
+20. [Configuration reference](#-configuration-reference)
+21. [Project structure](#-project-structure)
+22. [Tech stack](#-tech-stack)
+23. [How Sightline compares](#-how-sightline-compares)
+24. [FAQ](#-faq)
+25. [Roadmap](#-roadmap)
+26. [Contributing](#-contributing)
+27. [License](#license)
 
 ---
 
@@ -392,21 +393,31 @@ Example prompts: *"Audit example.com and tell me what to fix first"*, *"Generate
 ## ⌨️ Command-line interface
 
 ```text
-sightline <url> [options]
+sightline <url> [options]                         quick audit (unchanged)
+sightline audit [url] --config <file|preset>      audit with project rules
+sightline init --preset pishkan --out <file>      write a ready-made sightline.config.mjs
 sightline secrets <url | folder | repository | git-url> [--fail-on-found] [--json <file>] [--verify --i-own-this]
 
-  --modules <list>     seo,hreflang,links,website,cloudflare,security,secrets  (default: all)
+  --config <file>      Project rules: sightline.config.mjs/.js/.cjs/.json, or a preset name (pishkan)
+  --fail-on <level>    Override the config: fail (default) | warn | never
+  --modules <list>     seo,rules,hreflang,links,website,cloudflare,security,secrets  (default: all)
   --pages <n>          Pages to crawl for site-wide SEO checks (default 15)
   --links <n>          Maximum links to status-check (default 150)
   --json <file>        Full report as JSON
   --html <file>        Standalone HTML report (styled like the audited site)
+  --markdown <file>    Markdown summary (good for a pull-request comment)
   --test-cases <file>  Test plan: .csv (Excel), .md, or .spec.ts (Playwright)
   --fail-under <n>     Exit with code 1 when the overall score is below n
-  --quiet              Only print the final score
+  --verbose            Show passed checks and the current/why/fix detail for each finding
+  --quiet              Only print the final result
 
 sightline unused [folder]   Code that is written but never used (TypeScript, JavaScript, Rust, Java, CSS).
                             Writes sightline-unused.log. Guide: docs/unused-code/README.md
 ```
+
+**Exit codes with a config:** `0` all rules pass · `1` a rule failed (`failOn: "fail"`) or a warning
+appeared (`failOn: "warn"`) · `2` invalid config or the site is unreachable. See
+[CONFIG.md](CONFIG.md) for every option.
 
 **GitHub Actions example**
 
@@ -417,6 +428,100 @@ sightline unused [folder]   Code that is written but never used (TypeScript, Jav
   env: { ELECTRON_SKIP_BINARY_DOWNLOAD: '1' }
 - run: node sightline/out/cli/sightline.js https://your-site.com --fail-under 80 --html report.html
 ```
+
+## 🧭 Use in Pishkan
+
+This fork ships a **Pishkan preset** and a one-command setup, so the audit runs inside the Pishkan
+monorepo (`apps/web` Vite + React, `apps/api` Express SSR) and enforces the project's own SEO rules:
+
+- public routes (`/`, `/services`, `/services/:slug`, `/blog`, `/blog/:slug`, `/assistant`, `/download`, `/login`, `/register`, `/legal`) must stay **indexable** and be in `sitemap.xml`;
+- private routes (`/admin/*`, `/staff/*`, `/app/*`, `/login-admin`, `/panel`, `/invite/*`, `/reset-password`, `/verify-email`) must be **noindex**, disallowed in `robots.txt` and **absent from `sitemap.xml`**;
+- **`/login` and `/register` must never be disallowed** — a `Disallow: /login` line fails the audit;
+- each page must carry the JSON-LD it needs (`Organization`/`WebSite`/`WebPage` on `/`, `CollectionPage` on `/services`, `Service` + `BreadcrumbList` on `/services/:slug`, `BlogPosting` + `BreadcrumbList` on `/blog/:slug`, `SoftwareApplication` + `FAQPage` + `BreadcrumbList` + `WebPage` on `/download`), with the required fields present.
+
+### 1. Install (one command)
+
+```bash
+# from the fork (recommended for Pishkan)
+npm install -D @pishkan/seo-guard@git+https://github.com/<YOUR_ORG>/<YOUR_SIGHTLINE_FORK>.git
+
+# or straight from Git under the original name
+npm install -D git+https://github.com/<YOUR_ORG>/<YOUR_SIGHTLINE_FORK>.git
+```
+
+Installing from Git runs the package's `prepublishOnly` → `npm run build`, so `out/` and `presets/`
+are ready and the `sightline` binary is linked into `node_modules/.bin`.
+
+### 2. Write the config (one command)
+
+```bash
+npx sightline init --preset pishkan --out ./sightline.config.mjs
+```
+
+Set `baseUrl` in the generated file (`http://localhost:3000` for local, your staging URL for CI).
+
+### 3. Add the scripts to Pishkan's `package.json`
+
+```json
+{
+  "scripts": {
+    "seo:check": "sightline audit --config ./sightline.config.mjs",
+    "seo:report": "sightline audit --config ./sightline.config.mjs --html ./seo-report/index.html --json ./seo-report/report.json --markdown ./seo-report/report.md",
+    "seo:web": "npm --prefix ./node_modules/@pishkan/seo-guard run web",
+    "seo:init": "sightline init --preset pishkan --out ./sightline.config.mjs"
+  }
+}
+```
+
+```bash
+# apps/api and apps/web must be running
+pnpm --filter api dev        # or npm run dev in apps/api
+npm run seo:check            # terminal report; exit 1 on any rule failure
+npm run seo:report           # standalone HTML + JSON + Markdown in ./seo-report/
+npm run seo:web              # the graphical web app on :3000 (audits through the HTTP API)
+```
+
+> `seo:web` runs the full Next.js web/desktop-style UI. For a quick, dependency-free view open the
+> `seo-report/index.html` file written by `seo:report` — it is standalone (no server, no assets),
+> includes the "Project rules" section with a pass/fail verdict and a per-page problem table.
+
+### 4. Keep it passing in CI
+
+```yaml
+# .github/workflows/seo.yml in the Pishkan repo
+name: SEO rules
+on: [pull_request]
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build --workspace=apps/api
+      - run: node apps/api/dist/index.js &
+      - run: npx wait-on http://localhost:3000/robots.txt
+      - run: npx sightline audit --config ./sightline.config.mjs --html ./seo-report/index.html
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: seo-report, path: seo-report/ }
+```
+
+`failOn` controls the gate: `fail` (default) blocks on any rule failure, `warn` also blocks on
+warnings, `never` only saves the report.
+
+### What the report tells you
+
+| Where | What |
+|---|---|
+| Terminal | the `Project rules` section first (failures and warnings with *current*, *why*, *fix*), then each audit module, then the overall score |
+| `seo-report/index.html` | a "Project rules" page with the verdict, the config that was used and a table of pages with their failure/warning counts; every issue row shows **Current**, **Why it matters** and **How to fix** |
+| `seo-report/report.json` | `report.configCheck` = `{ ok, fails, warns, failOn }` plus `report.categories.rules.checks` for machine use |
+| `seo-report/report.md` | a PR-comment-ready summary |
+
+Adjusting the rules needs no code: everything the preset enforces lives in `sightline.config.mjs`.
+See [CONFIG.md](CONFIG.md).
 
 ## 🌐 Web version and HTTP API
 
@@ -486,6 +591,19 @@ Desktop audits run entirely on your computer. The web version fetches the audite
 
 Desktop settings (language, appearance, report style, crawl and link limits, Lighthouse device, iPhone/iPad, memory steps, allowed sites, Cloudflare token) are in the app's **Settings**.
 
+### Project config file
+
+`sightline.config.mjs` (or `.js` / `.cjs` / `.json`) is the CLI/web equivalent of a settings file, for
+rules rather than preferences: `baseUrl`, `crawl` limits, `modules`, per-page `indexable` /
+`requiredSchemaTypes` / `titleMustContain`, `sitemap.mustInclude` / `mustNotInclude` and dynamic-route
+discovery, `robots.mustIncludeDisallow` / `mustNotIncludeDisallow`, `failOn` and `output`.
+Every field is documented in **[CONFIG.md](CONFIG.md)**.
+
+```bash
+npx sightline init --preset pishkan --out ./sightline.config.mjs   # write it
+npx sightline audit --config ./sightline.config.mjs               # enforce it
+```
+
 ## 📁 Project structure
 
 ```text
@@ -493,6 +611,9 @@ src/
   engine/            Audit engine shared by every front end
     index.ts         Orchestrator: modules, timeouts, overall score, brand, test plan
     seo.ts site.ts   SEO audit, robots.txt, sitemaps, crawler
+    schema.ts        JSON-LD validation: parse errors, @graph, required fields per type
+    rules.ts         Project rules enforcement (indexable/noindex, sitemap, robots, schema)
+    config.ts        Config schema + validation; config-load.ts reads .mjs/.json and presets
     hreflang.ts iso.ts   Hreflang validation
     links.ts         Broken link checker
     website.ts       HTTPS, TLS, headers, page health

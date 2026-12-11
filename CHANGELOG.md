@@ -9,6 +9,33 @@
 
 - **Open Graph and social preview checks**: text length, image address (absolute https), declared size against 1200x630, alt text, og:url against the canonical, duplicates, type, site name, locale and valid Twitter/X card types
 
+## 1.2.0 — Project rules, Pishkan preset and one-command setup
+
+- **Project config**: `sightline.config.mjs` (or `.js` / `.cjs` / `.json`) describes the site's own
+  rules — which pages must stay indexable, which must stay private, what robots.txt and the sitemap
+  must contain, and which JSON-LD each page needs. The whole config is validated field by field
+  before any request is made.
+- **New `rules` audit category** (part of the score and the HTML/Markdown report): enforces the
+  config and explains every finding with what was found, why it matters and how to fix it.
+- **Stricter JSON-LD validation** (`src/engine/schema.ts`): parses every block safely, reports the
+  block index and snippet of a broken one, walks `@graph` and arrays, knows schema.org subtypes
+  (a `CollectionPage` satisfies `WebPage`), and checks required fields per type: Organization,
+  WebSite, WebPage, BreadcrumbList (per item), Service, FAQPage (per question), HowTo, Article /
+  BlogPosting, SoftwareApplication, ItemList and CollectionPage. Recommended fields are reported
+  separately as warnings.
+- **CLI**: `sightline audit --config <file|preset>`, `sightline init --preset pishkan --out …`,
+  `--fail-on`, `--markdown`, `--verbose`, and output paths from the config. `sightline <url>` is
+  unchanged.
+- **Pishkan preset** (`presets/pishkan.mjs`): public routes indexable, admin/panel/token routes
+  noindex and disallowed, `/login` and `/register` never disallowed, sitemap must/must-not-include,
+  and per-group discovery rules for `/services/*` (Service, WebPage, BreadcrumbList) and
+  `/blog/*` (BlogPosting, WebPage, BreadcrumbList).
+- **Reports**: a "Project rules" section at the top of the HTML report with a pass/fail verdict and
+  a per-page problem table; Markdown output for pull-request comments.
+- **Web/MCP**: the audit API accepts a preset name or an inline rules object (never a file path);
+  MCP gains `check_project_rules` and an optional `config` argument on `audit_website`.
+- The package is published as `@pishkan/seo-guard` and can be installed straight from Git.
+
 ## 1.1.1 — Linux .rpm and download fixes
 
 - Fixed: the Linux .rpm package (Fedora, RHEL) is now built and published

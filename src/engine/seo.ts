@@ -3,6 +3,7 @@ import { clean, type Page } from './page';
 import type { SiteInfo } from './site';
 import { socialChecks } from './social';
 import { contentQualityChecks } from './content-quality';
+import { analyseSchema, describeProblem } from './schema';
 
 export interface SeoData {
   title: string;
@@ -65,8 +66,10 @@ export function auditSeo(page: Page, site: SiteInfo, extraChecks: SL.Check[] = [
   const robotsMeta = ($('meta[name="robots" i]').attr('content') || '').toLowerCase();
   const xRobots = (headers['x-robots-tag'] || '').toLowerCase();
   const noindex = robotsMeta.includes('noindex') || xRobots.includes('noindex');
+  // A noindex page is not automatically a failure: private areas are *supposed* to be noindex.
+  // The project config (rules.ts) decides whether this particular URL must be indexable.
   checks.push(noindex
-    ? check('seo.indexable', 'Indexable', 'fail', `Page is set to noindex (${robotsMeta || 'X-Robots-Tag: ' + xRobots}).`, { weight: 3, fix: 'Remove noindex if this page should appear in search.' })
+    ? check('seo.indexable', 'Indexable', 'warn', `Page is set to noindex (${robotsMeta || 'X-Robots-Tag: ' + xRobots}).`, { weight: 3, current: robotsMeta || `X-Robots-Tag: ${xRobots}`, why: 'A noindex page is dropped from Google. That is correct for private areas and wrong for public ones.', fix: 'Remove noindex if this page should appear in search (login, register, services, blog). Keep it on admin/panel/token pages.' })
     : check('seo.indexable', 'Indexable', 'pass', 'No noindex directive.', { weight: 3 }));
   if (site.robots) {
     checks.push(site.robots.isBlocked(new URL(finalUrl).pathname)
@@ -102,26 +105,38 @@ export function auditSeo(page: Page, site: SiteInfo, extraChecks: SL.Check[] = [
   // Social previews (Open Graph and Twitter / X cards)
   checks.push(...socialChecks($, finalUrl), ...extraChecks);
 
-  // Structured data
-  const types: string[] = [];
-  const ldErrors: string[] = [];
-  $('script[type="application/ld+json"]').each((_, el) => {
-    try {
-      const walk = (n: unknown): void => {
-        if (Array.isArray(n)) { n.forEach(walk); return; }
-        if (n && typeof n === 'object') {
-          const o = n as Record<string, unknown>;
-          if (o['@type']) types.push(([] as unknown[]).concat(o['@type']).join('/'));
-          if (o['@graph']) walk(o['@graph']);
-        }
-      };
-      walk(JSON.parse($(el).contents().text()));
-    } catch (e) { ldErrors.push((e as Error).message); }
-  });
-  const uniqueTypes = [...new Set(types)];
-  if (ldErrors.length) checks.push(check('seo.schema', 'Structured data (JSON-LD)', 'fail', `${ldErrors.length} JSON-LD block(s) fail to parse.`, { items: ldErrors, weight: 1.5 }));
-  else if (uniqueTypes.length) checks.push(check('seo.schema', 'Structured data (JSON-LD)', 'pass', `Types: ${uniqueTypes.join(', ')}`, { weight: 1.5 }));
-  else checks.push(check('seo.schema', 'Structured data (JSON-LD)', 'warn', 'No JSON-LD structured data.', { weight: 1.5, fix: 'Add schema.org JSON-LD (Organization, WebSite, Article, Product…) for rich results.' }));
+  // Structured data: parse, list types, and check required fields for each type (schema.ts)
+  const schema = analyseSchema($);
+  const uniqueTypes = schema.types;
+  const ldErrors = schema.errors.map((e) => `block ${e.block}: ${e.message}${e.snippet ? ` — …${e.snippet}…` : ''}`);
+  if (ldErrors.length) {
+    checks.push(check('seo.schema', 'Structured data (JSON-LD)', 'fail', `${ldErrors.length} JSON-LD block(s) fail to parse.`, {
+      items: ldErrors, weight: 1.5, current: ldErrors[0], why: 'A block that does not parse is ignored entirely, so every type inside it is lost.', fix: 'Fix the JSON syntax (a trailing comma or a smart quote is the usual cause).',
+    }));
+  } else if (uniqueTypes.length) {
+    checks.push(check('seo.schema', 'Structured data (JSON-LD)', 'pass', `Types: ${uniqueTypes.join(', ')}`, { weight: 1.5 }));
+  } else {
+    checks.push(check('seo.schema', 'Structured data (JSON-LD)', 'warn', 'No JSON-LD structured data.', { weight: 1.5, why: 'Structured data is how Google builds rich results (site name, breadcrumbs, FAQ, product price).', fix: 'Add schema.org JSON-LD (Organization, WebSite, WebPage, BreadcrumbList…) for rich results.' }));
+  }
+  const requiredProblems = schema.missing.filter((p) => p.level === 'required');
+  const recommendedProblems = schema.missing.filter((p) => p.level === 'recommended');
+  if (requiredProblems.length) {
+    checks.push(check('seo.schema-fields', 'Structured data fields', 'fail', `${requiredProblems.length} type(s) are missing required fields.`, {
+      weight: 2, items: requiredProblems.map(describeProblem), current: requiredProblems.map(describeProblem).join('; '),
+      why: 'A schema type without its required properties is ignored by Google, so the rich result never appears.',
+      fix: 'Add the missing properties (see the schema.org page for each type).',
+    }));
+  } else if (uniqueTypes.length) {
+    checks.push(check('seo.schema-fields', 'Structured data fields', 'pass', 'Required fields are present for the declared types.', { weight: 2 }));
+  }
+  if (recommendedProblems.length) {
+    checks.push(check('seo.schema-recommended', 'Recommended schema fields', 'warn', `${recommendedProblems.length} suggestion(s) for richer results.`, {
+      weight: 0.5, items: recommendedProblems.map(describeProblem), why: 'These fields are optional but make the rich result more complete (logo, image, author, offers).', fix: 'Add the suggested properties to the JSON-LD.',
+    }));
+  }
+  if (schema.unsupported.length) {
+    checks.push(check('seo.schema-types', 'Schema types recognised', 'info', `Types without built-in rules: ${schema.unsupported.join(', ')}`, { weight: 0.5 }));
+  }
 
   // URL hygiene
   const u = new URL(finalUrl);
@@ -137,10 +152,10 @@ export function auditSeo(page: Page, site: SiteInfo, extraChecks: SL.Check[] = [
   // Site-level files
   checks.push(site.robotsStatus === 200
     ? check('seo.robots', 'robots.txt', 'pass', `Found, ${site.robots?.sitemaps.length ?? 0} sitemap reference(s).`)
-    : check('seo.robots', 'robots.txt', 'warn', `robots.txt returned ${site.robotsStatus || 'no response'}.`, { fix: 'Publish /robots.txt with a Sitemap: line.' }));
+    : check('seo.robots', 'robots.txt', 'warn', `robots.txt returned ${site.robotsStatus || 'no response'}.`, { why: 'robots.txt is where private areas are kept out of crawlers.', fix: 'Publish /robots.txt with a Sitemap: line.' }));
   checks.push(site.sitemap.ok
     ? check('seo.sitemap', 'XML sitemap', 'pass', `${site.sitemap.url} — ${site.sitemap.count}.`, { weight: 1.5 })
-    : check('seo.sitemap', 'XML sitemap', 'fail', 'No valid XML sitemap found.', { weight: 1.5, fix: 'Generate sitemap.xml and reference it from robots.txt.' }));
+    : check('seo.sitemap', 'XML sitemap', 'fail', 'No valid XML sitemap found.', { weight: 1.5, why: 'Without a sitemap, new pages are discovered slowly and there is no declaration of what is public.', fix: 'Generate sitemap.xml and reference it from robots.txt.' }));
   if (site.sitemap.ok && site.sitemapUrls.length && !site.sitemapUrls.some((s) => s.replace(/\/$/, '') === finalUrl.replace(/\/$/, ''))) {
     checks.push(check('seo.in-sitemap', 'Page listed in sitemap', 'info', 'This URL was not found in the first sitemap file.'));
   }

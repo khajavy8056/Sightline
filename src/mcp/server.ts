@@ -18,6 +18,7 @@ export function reportToMarkdown(r: SL.Report, opts: { includePasses?: boolean }
   const lines: string[] = [];
   lines.push(`# Sightline audit — ${r.finalUrl}`);
   lines.push(`Overall score: **${r.score ?? 'n/a'}/100** · ${(r.durationMs / 1000).toFixed(1)} s · HTTP ${r.meta.status}${r.meta.title ? ` · "${r.meta.title}"` : ''}`);
+  if (r.configCheck) lines.push('', r.configCheck.ok ? '**Project rules: pass**' : `**Project rules: ${r.configCheck.fails} failure(s), ${r.configCheck.warns} warning(s)** (failOn: ${r.configCheck.failOn})`);
   for (const c of Object.values(r.categories)) {
     if (!c) continue;
     lines.push('', `## ${CATEGORY_NAMES[c.key]} — ${c.score ?? 'n/a'}/100 (${c.summary.fail} failed, ${c.summary.warn} warnings, ${c.summary.pass} passed)`);
@@ -51,6 +52,7 @@ function toolDefs(browser: boolean) {
           modules: { type: 'array', items: { type: 'string', enum: modules }, description: 'Which audits to run (default: all available)' },
           max_pages: { type: 'integer', minimum: 1, maximum: 200, description: 'Pages to crawl for site-wide SEO checks (default 10)' },
           max_links: { type: 'integer', minimum: 10, maximum: 1000, description: 'Links to status-check (default 100)' },
+          config: { type: 'string', description: 'Project rules: a sightline.config.mjs path or a built-in preset name (pishkan). Adds a "Project rules" section that checks which pages must be indexable, robots.txt and sitemap contents, and required JSON-LD.' },
           include_passes: { type: 'boolean', description: 'Also list passed checks (default false)' },
           ...(browser ? { i_have_permission: PERMISSION_PROP } : {}),
         },
@@ -63,6 +65,7 @@ function toolDefs(browser: boolean) {
       description: 'Audit a site and generate a launch-day test plan (automated cases pre-filled with pass/fail evidence, plus manual cases). Formats: markdown, csv (Excel/Sheets) or playwright (a runnable TypeScript test file).',
       inputSchema: { type: 'object', properties: { url: urlProp, format: { type: 'string', enum: ['markdown', 'csv', 'playwright'], description: 'default markdown' } }, required: ['url'] },
     },
+    { name: 'check_project_rules', title: 'Project rules audit', description: 'Audit a site against a project config (sightline.config.mjs or the bundled pishkan preset): indexable vs noindex pages, robots.txt Disallow coverage, sitemap contents (public pages present, private pages absent), and required JSON-LD types and fields per page. Returns a pass/fail verdict suitable for CI.', inputSchema: { type: 'object', properties: { url: urlProp, config: { type: 'string', description: 'Config path or preset name (default pishkan)' } } } },
     { name: 'check_seo', title: 'SEO audit', description: 'Check titles, descriptions, headings, canonical, indexability, robots.txt, sitemap, structured data and duplicate content.', inputSchema: { type: 'object', properties: { url: urlProp }, required: ['url'] } },
     { name: 'check_hreflang', title: 'Hreflang audit', description: 'Validate hreflang codes, self-references, x-default and return tags between language versions.', inputSchema: { type: 'object', properties: { url: urlProp }, required: ['url'] } },
     { name: 'check_links', title: 'Broken link check', description: 'Status-check every <a href> on the page: broken links, redirects, empty and unsafe links.', inputSchema: { type: 'object', properties: { url: urlProp, max_links: { type: 'integer', minimum: 10, maximum: 1000 } }, required: ['url'] } },
@@ -84,12 +87,13 @@ function toolDefs(browser: boolean) {
 }
 
 const SINGLE: Record<string, SL.CategoryKey> = {
+  check_project_rules: 'rules',
   check_seo: 'seo', check_hreflang: 'hreflang', check_links: 'links', check_cloudflare: 'cloudflare',
   check_security: 'website', check_performance: 'performance', check_mobile_ios: 'mobile', check_memory_leaks: 'memory',
   check_lighthouse: 'lighthouse', check_coverage: 'coverage', check_cloudflare_security: 'security',
 };
 
-export function startMcpServer(browser: SL.BrowserRunner | null, onClose: () => void = () => process.exit(0)): void {
+export function startMcpServer(browser: SL.BrowserRunner | null, onClose: () => void = () => undefined): void {
   // Electron's main process (notably on Windows) doesn't wire process.stdin/stdout to pipes,
   // so read and write the raw file descriptors there.
   const inElectron = Boolean(process.versions.electron);
@@ -131,9 +135,13 @@ export function startMcpServer(browser: SL.BrowserRunner | null, onClose: () => 
       throw new Error('The memory test interacts with the website. Ask the user to confirm they own it or have permission, then call again with i_have_permission: true.');
     }
     if (!permitted) modules = modules.filter((m) => m !== 'memory');
+    const config = name === 'check_project_rules'
+      ? String(args.config ?? 'pishkan')
+      : typeof args.config === 'string' && args.config ? args.config : undefined;
     const report = await runAudit({
       url,
-      modules,
+      modules: config ? [...new Set<SL.CategoryKey>([...modules, 'rules'])] : modules,
+      config,
       maxPages: typeof args.max_pages === 'number' ? args.max_pages : 10,
       maxLinks: typeof args.max_links === 'number' ? args.max_links : 100,
       memoryIterations: typeof args.cycles === 'number' ? args.cycles : 8,
@@ -149,6 +157,19 @@ export function startMcpServer(browser: SL.BrowserRunner | null, onClose: () => 
     }
     const skipped = modules.filter((m) => !report.categories[m]);
     let text = reportToMarkdown(report, { includePasses: Boolean(args.include_passes) });
+    if (report.categories.rules) {
+      const fails = report.categories.rules.checks.filter((c) => c.status === 'fail');
+      const warns = report.categories.rules.checks.filter((c) => c.status === 'warn');
+      if (fails.length || warns.length) {
+        text += '\n\n## Project rules detail\n';
+        for (const ch of [...fails, ...warns]) {
+          text += `\n- ${ICON[ch.status]} **${ch.title}** — ${ch.detail}\n`;
+          if (ch.current) text += `  - Current: ${ch.current}\n`;
+          if (ch.why) text += `  - Why: ${ch.why}\n`;
+          if (ch.fix) text += `  - Fix: ${ch.fix}\n`;
+        }
+      }
+    }
     if (skipped.length) text += `\n\nNot run here (needs the Sightline desktop app): ${skipped.join(', ')}.`;
     if (browser && !permitted && name === 'audit_website') {
       text += '\n\nMemory test skipped: it interacts with the site. Ask the user for permission, then call again with i_have_permission: true to include it.';
