@@ -10,7 +10,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json && tsc -p tsconfig.renderer.json",
-    "prepare": "npm run build",
+    "prepare": "node -e \"const p=require('./package.json'); if (p.scripts && p.scripts.build) require('child_process').execSync(p.scripts.build, { stdio: 'inherit' })\"",
     "watch": "tsc -p tsconfig.json --watch",
     "icon": "tsc -p tsconfig.json && electron out/tools/make-icon.js",
     "package": "npm run dist",
@@ -78,8 +78,6 @@
   "devDependencies": {
     "@netlify/plugin-nextjs": "5.16.9",
     "@types/node": "^22.9.0",
-    "electron": "^33.2.1",
-    "electron-builder": "^25.1.8",
     "typescript": "^5.6.3"
   },
   "build": {
@@ -193,5 +191,9 @@
     "TERMS.md",
     "CHANGELOG.md",
     "docs/unused-code/**"
-  ]
+  ],
+  "optionalDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  }
 }
