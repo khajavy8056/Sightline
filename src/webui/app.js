@@ -22,6 +22,7 @@
     progress: { step: '', pct: 0 },
     error: '',
     abort: null,
+    ai: { status: null, result: '', warning: '', loading: false, asking: false, chat: [] },
   };
 
   // Named access on window (an element with id="view") would otherwise shadow `$`/`$$`,
@@ -269,6 +270,9 @@
       state.report = msg.report;
       state.view = 'report';
       state.filter = 'all';
+      state.ai.result = '';
+      state.ai.warning = '';
+      state.ai.chat = [];
       render();
     } else if (msg.type === 'error') {
       state.error = msg.error;
@@ -322,6 +326,70 @@
       '<text x="50%" y="50%" dy=".35em" text-anchor="middle" font-size="' + size * 0.3 + '" font-weight="700" fill="var(--ink)">' + (score == null ? '—' : score) + '</text></svg>';
   }
 
+
+  // ---------- charts ----------
+  // Drawn as inline SVG so the page stays one file with no libraries and no network.
+  function barChart(items) {
+    if (!items.length) return el('p', { class: 'muted', text: t('report.empty') });
+    var max = 100, labelW = 118, width = 420, trackW = width - labelW - 34, rowH = 30;
+    var wrap = el('div', { class: 'chart' });
+    var rows = items.map(function (it, i) {
+      var y = i * rowH + 4, score = it.score == null ? 0 : Math.max(2, Math.min(it.score, max) / max * trackW);
+      var color = it.score == null ? 'var(--soft)' : it.score >= 90 ? 'var(--ok)' : it.score >= 50 ? 'var(--warn)' : 'var(--bad)';
+      return '<g><text x="0" y="' + (y + 18) + '" font-size="12" fill="var(--muted)">' + esc(it.label) + '</text>' +
+        '<rect x="' + labelW + '" y="' + (y + 7) + '" width="' + trackW + '" height="10" rx="5" fill="var(--soft)"/>' +
+        '<rect x="' + labelW + '" y="' + (y + 7) + '" width="' + score + '" height="10" rx="5" fill="' + color + '"/>' +
+        '<text x="' + (width - 4) + '" y="' + (y + 17) + '" font-size="12" font-weight="700" text-anchor="end" fill="var(--ink)">' + (it.score == null ? '—' : it.score) + '</text></g>';
+    }).join('');
+    wrap.innerHTML = '<svg viewBox="0 0 ' + width + ' ' + (items.length * rowH + 8) + '" width="100%" role="img">' + rows + '</svg>';
+    return wrap;
+  }
+
+  function donutChart(pass, warn, fail) {
+    var size = 190, sw = 26, r = size / 2 - sw / 2 - 2, c = 2 * Math.PI * r;
+    var total = Math.max(1, pass + warn + fail);
+    var parts = [[pass, 'var(--ok)'], [warn, 'var(--warn)'], [fail, 'var(--bad)']];
+    var offset = 0;
+    var arcs = parts.map(function (p) {
+      var len = p[0] / total * c;
+      var a = '<circle cx="' + size / 2 + '" cy="' + size / 2 + '" r="' + r + '" fill="none" stroke="' + p[1] + '" stroke-width="' + sw +
+        '" stroke-dasharray="' + len + ' ' + (c - len) + '" stroke-dashoffset="' + (-offset) + '" transform="rotate(-90 ' + size / 2 + ' ' + size / 2 + ')"/>';
+      offset += len;
+      return a;
+    }).join('');
+    var wrap = el('div', { class: 'chart donut-wrap' });
+    wrap.innerHTML = '<svg viewBox="0 0 ' + size + ' ' + size + '" width="' + size + '" height="' + size + '" role="img">' +
+      '<circle cx="' + size / 2 + '" cy="' + size / 2 + '" r="' + r + '" fill="none" stroke="var(--soft)" stroke-width="' + sw + '"/>' + arcs +
+      '<text x="50%" y="47%" text-anchor="middle" font-size="30" font-weight="700" fill="var(--ink)">' + (pass + warn + fail) + '</text>' +
+      '<text x="50%" y="62%" text-anchor="middle" font-size="11" fill="var(--muted)">' + esc(t('report.details')) + '</text></svg>';
+    return wrap;
+  }
+
+  function legendRow(pass, warn, fail) {
+    var row = el('div', { class: 'legend' });
+    [[t('charts.legendPass'), 'var(--ok)', pass], [t('charts.legendWarn'), 'var(--warn)', warn], [t('charts.legendFail'), 'var(--bad)', fail]].forEach(function (x) {
+      var span = el('span');
+      span.innerHTML = '<i style="background:' + x[1] + '"></i>' + esc(x[0]) + ' <b>' + x[2] + '</b>';
+      row.appendChild(span);
+    });
+    return row;
+  }
+
+  function chartsBlock(cats, totals) {
+    var sec = el('section', { class: 'charts-block' });
+    sec.appendChild(el('h2', { class: 'h2', text: t('charts.title') }));
+    var grid = el('div', { class: 'charts' });
+    var card1 = el('div', { class: 'chart-card' }, [el('h3', { class: 'h3', text: t('charts.byArea') })]);
+    var sorted = cats.slice().sort(function (a, b) { return (a.score == null ? -1 : a.score) - (b.score == null ? -1 : b.score); });
+    card1.appendChild(barChart(sorted.map(function (c) { return { label: t('cat.' + c.key), score: c.score }; })));
+    var card2 = el('div', { class: 'chart-card' }, [el('h3', { class: 'h3', text: t('charts.byStatus') })]);
+    card2.appendChild(donutChart(totals.pass, totals.warn, totals.fail));
+    card2.appendChild(legendRow(totals.pass, totals.warn, totals.fail));
+    grid.appendChild(card1); grid.appendChild(card2);
+    sec.appendChild(grid);
+    return sec;
+  }
+
   var ICON = { pass: '✓', warn: '!', fail: '✗', info: 'i' };
 
   function reportView() {
@@ -356,6 +424,9 @@
     actions.appendChild(el('button', { class: 'btn primary small', type: 'button', text: t('btn.newAudit'), onclick: function () { state.view = 'home'; render(); } }));
     wrap.appendChild(actions);
 
+    // charts: scores per area + status mix, drawn inline
+    wrap.appendChild(chartsBlock(cats, totals));
+
     // category tiles
     var tiles = el('div', { class: 'tiles' });
     cats.forEach(function (c) {
@@ -389,6 +460,8 @@
       table.appendChild(tb);
       wrap.appendChild(table);
     }
+
+    wrap.appendChild(aiPanel());
 
     // filter row + findings
     var filterRow = el('div', { class: 'chips' });
@@ -464,6 +537,130 @@
     return p;
   }
 
+
+  // ---------- AI panel ----------
+  function aiPanel() {
+    var sec = el('section', { class: 'ai-card' });
+    var head = el('div', { class: 'ai-head' });
+    head.appendChild(el('h2', { class: 'h2', text: t('ai.title') }));
+    var badge = el('span', { class: 'ai-badge', text: state.ai.status ? t('ai.status', { p: state.ai.status.provider, m: state.ai.status.model }) : '…' });
+    head.appendChild(badge);
+    sec.appendChild(head);
+    sec.appendChild(el('p', { class: 'muted', text: t('ai.lead') }));
+
+    if (state.ai.status && state.ai.status.needsKey) {
+      sec.appendChild(el('p', { class: 'ai-warn', text: t('ai.needsKey', { key: state.ai.status.needsKey }) }));
+    } else if (state.ai.status) {
+      sec.appendChild(el('p', { class: 'ai-note', text: t('ai.offline') }));
+    }
+
+    var runBtn = el('button', { class: 'btn primary small', type: 'button', text: state.ai.loading ? t('ai.running') : (state.ai.result ? t('ai.run') : t('ai.run')), disabled: state.ai.loading || null });
+    runBtn.addEventListener('click', runAnalysis);
+    sec.appendChild(el('div', { class: 'row' }, [runBtn]));
+
+    if (state.ai.warning) sec.appendChild(el('p', { class: 'ai-warn', text: state.ai.warning }));
+    if (state.ai.result) sec.appendChild(renderMarkdown(state.ai.result));
+
+    // ---- follow-up chat ----
+    sec.appendChild(el('h3', { class: 'h3', text: t('ai.ask') }));
+    var log = el('div', { class: 'ai-log' });
+    state.ai.chat.forEach(function (m) {
+      var bubble = el('div', { class: 'bubble ' + (m.role === 'assistant' ? 'bot' : 'me') });
+      if (m.role === 'assistant') bubble.appendChild(renderMarkdown(m.text));
+      else bubble.appendChild(el('p', { text: m.text }));
+      log.appendChild(bubble);
+    });
+    if (!state.ai.chat.length) {
+      var sug = el('div', { class: 'chips' });
+      ['ai.suggest1', 'ai.suggest2', 'ai.suggest3', 'ai.suggest4'].forEach(function (k) {
+        var b = el('button', { class: 'chip', type: 'button', text: t(k) });
+        b.addEventListener('click', function () { askAi(t(k)); });
+        sug.appendChild(b);
+      });
+      log.appendChild(sug);
+    }
+    sec.appendChild(log);
+
+    var input = el('input', { class: 'text', type: 'text', id: 'ai-q', placeholder: t('ai.askPlaceholder'), dir: 'auto' });
+    var send = el('button', { class: 'btn small', type: 'button', text: state.ai.asking ? t('ai.sending') : t('ai.send'), disabled: state.ai.asking || null });
+    send.addEventListener('click', function () { askAi(input.value); });
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') askAi(input.value); });
+    sec.appendChild(el('div', { class: 'row ai-input' }, [input, send]));
+    return sec;
+  }
+
+  /** Turn **bold** and `code` into nodes; everything else stays text (no innerHTML). */
+  function inline(parent, text) {
+    var re = /\*\*([^*]+)\*\*|`([^`]+)`/g;
+    var last = 0, m;
+    while ((m = re.exec(text))) {
+      if (m.index > last) parent.appendChild(document.createTextNode(text.slice(last, m.index)));
+      if (m[1]) parent.appendChild(el('b', { text: m[1] }));
+      else parent.appendChild(el('code', { dir: 'ltr', text: m[2] }));
+      last = re.lastIndex;
+    }
+    if (last < text.length) parent.appendChild(document.createTextNode(text.slice(last)));
+    return parent;
+  }
+
+  /** Just enough Markdown for model answers: headings, bullets, **bold** and `code`. */
+  function renderMarkdown(md) {
+    var box = el('div', { class: 'md', dir: 'auto' });
+    String(md || '').split(/\n/).forEach(function (line) {
+      var l = line.trim();
+      if (!l) return;
+      var m, p;
+      if ((m = l.match(/^(#{1,4})\s+(.*)$/))) {
+        box.appendChild(inline(el('h4', { class: 'h4' + (m[1].length === 1 ? ' big' : '') }), m[2]));
+      } else if ((m = l.match(/^[-*•]\s+(.*)$/))) {
+        p = el('p', { class: 'li' }); p.appendChild(document.createTextNode('• '));
+        box.appendChild(inline(p, m[1]));
+      } else if ((m = l.match(/^(\d+)[.)]\s+(.*)$/))) {
+        p = el('p', { class: 'li' }); p.appendChild(document.createTextNode(m[1] + '. '));
+        box.appendChild(inline(p, m[2]));
+      } else {
+        box.appendChild(inline(el('p'), l));
+      }
+    });
+    return box;
+  }
+
+  function runAnalysis() {
+    if (!state.report || state.ai.loading) return;
+    state.ai.loading = true;
+    state.ai.warning = '';
+    render();
+    postJson('/api/analyze', { report: state.report, lang: state.lang })
+      .then(function (res) {
+        state.ai.result = res.text;
+        state.ai.warning = res.warning || '';
+      })
+      .catch(function (err) { state.ai.warning = err.message; })
+      .then(function () { state.ai.loading = false; render(); });
+  }
+
+  function askAi(question) {
+    var q = String(question || '').trim();
+    if (!q || !state.report || state.ai.asking) return;
+    state.ai.chat.push({ role: 'user', text: q });
+    state.ai.asking = true;
+    render();
+    postJson('/api/ask', { report: state.report, question: q, lang: state.lang, conversation: 'gui' })
+      .then(function (res) {
+        state.ai.chat.push({ role: 'assistant', text: res.text });
+        if (res.warning) state.ai.warning = res.warning;
+      })
+      .catch(function (err) { state.ai.chat.push({ role: 'assistant', text: err.message }); })
+      .then(function () { state.ai.asking = false; render(); });
+  }
+
+  function postJson(url, body) {
+    return fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (res) {
+        return res.json().then(function (j) { if (!res.ok) throw new Error(j.error || ('HTTP ' + res.status)); return j; });
+      });
+  }
+
   // ---------- downloads ----------
   function download(endpoint, report, filename, type) {
     return fetch(endpoint, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ report: report, lang: state.lang }) })
@@ -508,6 +705,11 @@
     var saved = 'en';
     try { saved = localStorage.getItem('sl.lang') || 'en'; } catch (e) { /* ignore */ }
     if (saved !== 'en' && saved !== 'fa') saved = 'en';
+    fetch('/api/ai/status')
+      .then(function (r) { return r.json(); })
+      .then(function (s) { state.ai.status = s; })
+      .catch(function () { /* the panel still works without the badge */ });
+
     applyLang(saved);
   });
 })();

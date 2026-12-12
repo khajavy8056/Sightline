@@ -19,6 +19,7 @@ import { renderHtmlReport } from '../engine/report-html';
 import { loadPreset } from '../engine/config-load';
 import { normalizeConfig, type ProjectConfig } from '../engine/config';
 import { STRINGS, FA_HINTS } from './locales';
+import { analyzeReport, askAboutReport, resolveAiConfig, aiStatus } from '../engine/ai';
 import type { AddressInfo } from 'node:net';
 
 export interface ServeOptions {
@@ -130,6 +131,17 @@ export async function startServer(options: ServeOptions = {}): Promise<{ url: st
   const preset = options.preset ?? 'pishkan';
   const log = options.log ?? (() => undefined);
   const presetData = await presetForDisplay(preset);
+  // AI plugin settings. 'local' is the default: the built-in analyser, no key, no network.
+  // Settings may come from the environment so nothing has to be typed into the browser.
+  const aiConfig = resolveAiConfig({
+    provider: process.env.SIGHTLINE_AI_PROVIDER || 'local',
+    model: process.env.SIGHTLINE_AI_MODEL || undefined,
+    baseUrl: process.env.SIGHTLINE_AI_BASE_URL || undefined,
+    apiKeyEnv: process.env.SIGHTLINE_AI_KEY_ENV || undefined,
+    enabled: process.env.SIGHTLINE_AI_PROVIDER ? true : false,
+  });
+  /** Chat history per conversation, so a follow-up question keeps the context. */
+  const chatHistory = new Map<string, { role: string; content: string }[]>();
   // Assets are read per request (not once at boot) so that editing the files never
   // leaves a stale copy in a running server.
   const pageHtml = () => renderUiHtml(presetData);
@@ -164,6 +176,15 @@ export async function startServer(options: ServeOptions = {}): Promise<{ url: st
     }
     if (method === 'POST' && (url.pathname === '/api/report.html' || url.pathname === '/api/report.md')) {
       return exportReport(req, res, url.pathname.endsWith('.md') ? 'md' : 'html');
+    }
+    if (method === 'GET' && url.pathname === '/api/ai/status') {
+      return json(res, 200, aiStatus(aiConfig));
+    }
+    if (method === 'POST' && url.pathname === '/api/analyze') {
+      return analyze(req, res);
+    }
+    if (method === 'POST' && url.pathname === '/api/ask') {
+      return ask(req, res);
     }
     return json(res, 404, { error: 'Not found' });
   }
@@ -212,6 +233,42 @@ export async function startServer(options: ServeOptions = {}): Promise<{ url: st
     } finally {
       res.end();
     }
+  }
+
+  /** AI analysis of a finished report. Works offline with provider 'local'. */
+  async function analyze(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    let body: { report?: SL.Report; lang?: string };
+    try {
+      body = (await readBody(req, 20_000_000)) as { report?: SL.Report; lang?: string };
+    } catch (err) {
+      return json(res, 400, { error: (err as Error).message });
+    }
+    const report = body.report;
+    if (!report?.finalUrl || !report.categories) return json(res, 400, { error: 'Invalid report' });
+    const lang = body.lang === 'fa' ? 'fa' : 'en';
+    const analysis = await analyzeReport(report, aiConfig, lang);
+    return json(res, 200, analysis);
+  }
+
+  /** Follow-up question about the same report. */
+  async function ask(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    let body: { report?: SL.Report; question?: string; lang?: string; conversation?: string };
+    try {
+      body = (await readBody(req, 20_000_000)) as { report?: SL.Report; question?: string; lang?: string; conversation?: string };
+    } catch (err) {
+      return json(res, 400, { error: (err as Error).message });
+    }
+    const report = body.report;
+    if (!report?.finalUrl || !report.categories) return json(res, 400, { error: 'Invalid report' });
+    const lang = body.lang === 'fa' ? 'fa' : 'en';
+    const id = typeof body.conversation === 'string' && body.conversation ? body.conversation.slice(0, 64) : 'default';
+    const history = chatHistory.get(id) ?? [];
+    const question = typeof body.question === 'string' ? body.question : '';
+    const answer = await askAboutReport(report, question, aiConfig, lang, history);
+    history.push({ role: 'user', content: question }, { role: 'assistant', content: answer.text });
+    // Keep the last six turns: enough for context, small enough to stay quick.
+    chatHistory.set(id, history.slice(-12));
+    return json(res, 200, answer);
   }
 
   async function exportReport(req: http.IncomingMessage, res: http.ServerResponse, kind: 'html' | 'md'): Promise<void> {

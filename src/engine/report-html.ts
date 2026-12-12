@@ -2,6 +2,8 @@
  * Standalone HTML report (also rendered to PDF). In "brand" mode it is styled with the
  * audited site's own colour, fonts and logo, so it reads like that company's own report.
  */
+import { barsChart, donutChart, stackedChart, legend, CHART_CSS } from './report-charts';
+
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 export const CATEGORY_NAMES: Record<SL.CategoryKey, string> = {
@@ -150,6 +152,39 @@ export function renderHtmlReport(report: SL.Report, options: ReportOptions = {})
       </div>
     </div>
     <div class="cover-foot">${fa ? FA_REPORT.prepared : 'Prepared with Sightline'} · ${esc(date.toLocaleString())}</div>
+  </section>`;
+
+  const chartTotals = cats.reduce((a, c) => ({ pass: a.pass + c.summary.pass, warn: a.warn + c.summary.warn, fail: a.fail + c.summary.fail }), { pass: 0, warn: 0, fail: 0 });
+  const charts = `
+  <section class="page charts-page">
+    <h2>${fa ? 'نمودارها' : 'Charts'}</h2>
+    <p class="lead">${fa ? 'یک نگاه گرافیکی به همین داده: امتیاز هر بخش، ترکیب یافته‌ها و سهم هر بخش از مشکل‌ها.' : 'The same data at a glance: the score of every area, how the findings split by status, and where the problems sit.'}</p>
+    <div class="charts">
+      <div class="chart-card">
+        <h3>${fa ? 'امتیاز هر بخش' : 'Score by area'}</h3>
+        ${barsChart(cats.map((c) => ({ key: c.key, label: CATEGORY_NAMES[c.key], score: c.score })), { rtl: fa })}
+      </div>
+      <div class="chart-card">
+        <h3>${fa ? 'ترکیب یافته‌ها' : 'Findings by status'}</h3>
+        ${donutChart([
+          { key: 'pass', label: STATUS_LABEL.pass, value: chartTotals.pass, color: '#1f9d55' },
+          { key: 'warn', label: STATUS_LABEL.warn, value: chartTotals.warn, color: '#e8a200' },
+          { key: 'fail', label: STATUS_LABEL.fail, value: chartTotals.fail, color: '#d93025' },
+        ], String(chartTotals.pass + chartTotals.warn + chartTotals.fail))}
+        ${legend([
+          { label: STATUS_LABEL.pass, color: '#1f9d55', value: chartTotals.pass },
+          { label: STATUS_LABEL.warn, color: '#e8a200', value: chartTotals.warn },
+          { label: STATUS_LABEL.fail, color: '#d93025', value: chartTotals.fail },
+        ])}
+      </div>
+    </div>
+    <div class="charts one" style="margin-top:22px">
+      <div class="chart-card">
+        <h3>${fa ? 'ترکیب هر بخش' : 'Pass / warning / failure mix per area'}</h3>
+        ${stackedChart(cats.slice().sort((a, b) => b.summary.fail - a.summary.fail || b.summary.warn - a.summary.warn).map((c) => ({ label: CATEGORY_NAMES[c.key], ...c.summary })))}
+        ${legend([{ label: STATUS_LABEL.pass, color: '#1f9d55' }, { label: STATUS_LABEL.warn, color: '#e8a200' }, { label: STATUS_LABEL.fail, color: '#d93025' }])}
+      </div>
+    </div>
   </section>`;
 
   const summary = `
@@ -365,10 +400,12 @@ export function renderHtmlReport(report: SL.Report, options: ReportOptions = {})
   .memfig .cap { font-size:11px; color:var(--muted); margin-bottom:4px; }
   footer { padding:24px 56px 40px; font-size:11px; color:var(--muted); }
   @media screen { .cover { height:auto; min-height:640px; } body { max-width:1000px; margin:0 auto; box-shadow:0 0 0 1px var(--hair); } }
+  ${CHART_CSS}
   @media (max-width: 700px) { .tiles { grid-template-columns:repeat(2,1fr); } .page, .cover { padding:28px 20px; } .shots { flex-direction:column; align-items:center; } .vitals { grid-template-columns:repeat(3,1fr); } .cover h1 { font-size:38px; } .cov-cards { grid-template-columns:repeat(2,1fr); } .cov-split .row { grid-template-columns:80px 1fr; } .cov-split .row > span:last-child { grid-column:1 / -1; color:var(--muted); } }
 </style></head><body>
 ${cover}
 ${summary}
+${charts}
 ${faPanel}
 ${rulesHero}
 ${preview}

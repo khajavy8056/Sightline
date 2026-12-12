@@ -8,6 +8,8 @@
  */
 
 /** What a project decides to do when a rule fails: fail the process, warn only, or never fail. */
+import { resolveAiConfig } from './ai';
+
 export type FailOn = 'fail' | 'warn' | 'never';
 
 /** One page (or a route pattern) and the rules that must hold true for it. */
@@ -128,6 +130,22 @@ export interface ProjectConfig {
   /** Level at which this project's failures stop the run (default "fail"). */
   failOn?: FailOn;
   output?: OutputConfig;
+  /**
+   * AI analysis of the finished report. `provider: 'local'` (the default) uses the built-in
+   * analyser: no key, no network, no cost. Other providers are optional plugins.
+   */
+  ai?: {
+    /** 'local' | 'ollama' | 'openai' | 'custom' (any OpenAI-compatible endpoint). */
+    provider?: 'local' | 'ollama' | 'openai' | 'custom';
+    model?: string;
+    /** Base URL for ollama/custom. Ignored for local and openai. */
+    baseUrl?: string;
+    /** Environment variable that holds the key. The key itself is never written down. */
+    apiKeyEnv?: string;
+    /** false keeps the built-in analyser even when a provider is set. */
+    enabled?: boolean;
+    timeoutMs?: number;
+  };
 }
 
 export const DEFAULT_CRAWL: Required<CrawlConfig> = { maxPages: 15, maxLinks: 150, concurrency: 6, timeoutMs: 15000 };
@@ -299,6 +317,7 @@ export function normalizeConfig(raw: unknown): { config: ProjectConfig; warnings
       json: typeof output.json === 'string' ? output.json : undefined,
       markdown: typeof output.markdown === 'string' ? output.markdown : undefined,
     },
+    ai: resolveAiConfig(raw.ai),
   };
   return { config, warnings };
 }

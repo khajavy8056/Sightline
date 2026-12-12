@@ -33,6 +33,10 @@ Audit options
   --markdown <file>    Write a Markdown summary (good for pull-request comments)
   --test-cases <file>  Write the launch-day test plan: .csv (Excel), .md, or .spec.ts (Playwright)
   --fail-under <n>     Exit with code 1 when the overall score is below n (for CI)
+  --ai [provider]      Print an AI analysis of the report. No provider = the built-in
+                       analyser (offline, free). Others: ollama | openai | custom
+  --model <name>       Model for --ai (e.g. llama3.2, gpt-4o-mini)
+  --ai-base <url>      OpenAI-compatible base URL for --ai custom
   --verbose            Show passed checks as well as problems
   --quiet              Only print the final result
   -h, --help           Show this help
@@ -228,6 +232,24 @@ async function runSiteAudit(positional: string[], args: Record<string, string | 
     const f = args['test-cases'];
     const cases = report.testCases ?? [];
     await fs.writeFile(f, f.endsWith('.csv') ? testCasesToCsv(cases) : f.endsWith('.ts') ? testCasesToPlaywright(report) : testCasesToMarkdown(cases, report));
+  }
+
+  // --ai [provider]: analyse the report with the AI plugin and print it (English only).
+  // With no value the built-in analyser runs; a provider name overrides the config.
+  if (args.ai !== undefined) {
+    const { analyzeReport, resolveAiConfig } = await import('../engine/ai');
+    const providerArg = typeof args.ai === 'string' ? args.ai : '';
+    const aiCfg = resolveAiConfig({
+      ...(cfg?.ai ?? {}),
+      ...(providerArg ? { provider: providerArg, enabled: true } : { enabled: true }),
+      ...(typeof args.model === 'string' ? { model: args.model } : {}),
+      ...(typeof args['ai-base'] === 'string' ? { baseUrl: args['ai-base'] } : {}),
+    });
+    if (!quiet) console.log(`\n  ${c.bold('AI analysis')} ${c.dim(`· ${aiCfg.provider}/${aiCfg.model}`)}\n`);
+    const analysis = await analyzeReport(report, aiCfg, 'en');
+    for (const line of analysis.text.split('\n')) console.log(line ? `  ${line}` : '');
+    if (analysis.warning) console.error(c.yellow(`\n  ! ${analysis.warning}`));
+    console.log('');
   }
 
   if (args['fail-under'] && (report.score ?? 0) < Number(args['fail-under'])) process.exit(1);

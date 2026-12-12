@@ -176,6 +176,49 @@ button { font: inherit; }
 .foot { max-width: 1040px; margin: 0 auto; padding: 20px; border-top: 1px solid var(--hair); font-size: 12.5px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .foot p { margin: 0; }
 
+
+/* ---------- charts ---------- */
+.charts-block { margin: 18px 0 6px; }
+.charts { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.chart-card { background: var(--card); border: 1px solid var(--hair); border-radius: var(--radius); padding: 16px 18px; }
+.chart-card .h3 { margin: 0 0 10px; }
+.chart svg { display: block; overflow: visible; }
+.donut-wrap { display: flex; justify-content: center; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 12px; font-size: 13px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.legend b { color: var(--ink); }
+
+/* ---------- AI panel ---------- */
+.ai-card {
+  background: var(--card); border: 1px solid var(--hair); border-radius: var(--radius);
+  padding: 20px 22px; margin: 22px 0; display: flex; flex-direction: column; gap: 10px;
+}
+.ai-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ai-head .h2 { margin: 0; }
+.ai-badge {
+  font-size: 12px; font-weight: 600; background: var(--soft); color: var(--muted);
+  border-radius: 999px; padding: 4px 10px; font-family: var(--mono); direction: ltr;
+}
+.ai-note { font-size: 13px; color: var(--ok); margin: 0; }
+.ai-warn { font-size: 13px; color: var(--warn); margin: 0; }
+.md { display: flex; flex-direction: column; gap: 6px; line-height: 1.85; }
+.md p { margin: 0; }
+.md .h4 { margin: 10px 0 2px; font-size: 14px; font-weight: 700; }
+.md .h4.big { font-size: 17px; }
+.md .li { padding-inline-start: 6px; }
+.ai-log { display: flex; flex-direction: column; gap: 10px; }
+.bubble { border-radius: 12px; padding: 12px 14px; max-width: 92%; }
+.bubble.bot { background: var(--soft); }
+.bubble.me { background: var(--accent-soft, var(--soft)); align-self: flex-end; }
+.bubble p { margin: 0; }
+.ai-input { gap: 8px; }
+.ai-input .text { flex: 1 1 240px; }
+
+@media (max-width: 720px) {
+  .charts { grid-template-columns: 1fr; }
+}
+
 @media (max-width: 720px) {
   .top { padding: 12px 16px; gap: 10px; }
   .brand-tag { display: none; }

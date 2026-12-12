@@ -94,4 +94,12 @@ export default {
     mustIncludeSitemap: true,
     required: true,
   },
+
+  // AI analysis of the report. 'local' is the built-in analyser: free, offline, no key.
+  // Switch to 'ollama' for a model on this machine, or 'openai'/'custom' with a key
+  // named in apiKeyEnv (the key itself is never written here).
+  ai: {
+    provider: 'local',
+    model: 'built-in',
+  },
 };

@@ -146,6 +146,58 @@ Every rule check re-uses the schema validator:
   applicationCategory), `CollectionPage` (name);
 - recommended fields (`logo`, `image`, `author`, `offers`, `provider`, …) → **warn**.
 
+
+## AI analysis (optional plugin)
+
+The report can be explained in plain language. **The default needs nothing: no key, no
+account, no internet.** The built-in analyser reads the report and writes a summary, the
+three things to fix first, quick wins and the main risk.
+
+```js
+export default {
+  // …
+  ai: {
+    provider: 'local',   // 'local' (default) | 'ollama' | 'openai' | 'custom'
+    model: 'built-in',
+  },
+};
+```
+
+| provider | What it talks to | Cost |
+|---|---|---|
+| `local` | the built-in analyser, in this process | free, offline |
+| `ollama` | a model on your own machine (`ollama serve`) | free, offline |
+| `openai` | `api.openai.com` | your account |
+| `custom` | any OpenAI-compatible endpoint: LM Studio, vLLM, Groq, OpenRouter free models, your gateway | depends |
+
+```js
+// A model on this computer
+ai: { provider: 'ollama', model: 'llama3.2' }
+
+// A key from the environment — the key itself is never written to a file or a report
+ai: { provider: 'openai', model: 'gpt-4o-mini', apiKeyEnv: 'OPENAI_API_KEY' }
+
+// LM Studio, Groq, OpenRouter, a private gateway
+ai: { provider: 'custom', baseUrl: 'http://127.0.0.1:1234/v1', model: 'llama-3.1-8b-instruct', apiKeyEnv: 'SIGHTLINE_AI_API_KEY' }
+```
+
+The same settings can come from the environment, which is how the graphical app reads them:
+
+```bash
+SIGHTLINE_AI_PROVIDER=ollama SIGHTLINE_AI_MODEL=llama3.2 npx sightline ui
+```
+
+If a remote provider is unreachable, has no key, or returns nothing, the built-in analyser
+answers instead and the result says why. An audit never fails because of the AI step.
+
+### Where it shows up
+
+| Surface | How |
+|---|---|
+| Graphical app | the **AI analysis** card in the report, with a follow-up question box |
+| CLI | `--ai` (built-in), `--ai ollama`, `--ai openai`, `--ai custom --ai-base <url>` |
+| MCP / agents | the `explain_report` tool, with an optional `question` |
+
 ### Programmatic use
 
 ```js
