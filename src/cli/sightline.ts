@@ -7,6 +7,7 @@ import { formatSecretsText, isGitUrl, scanLocalTarget, type LocalScanResult } fr
 import { findUnusedCode, formatUnusedLog } from '../engine/unused-code';
 import { describeLocation, type SecretFinding } from '../engine/secrets/scan';
 import { loadConfig, writePreset, PRESETS } from '../engine/config-load';
+import { startServer } from '../webui/server';
 import { ConfigError } from '../engine/config';
 import { DEFAULT_CRAWL } from '../engine/config';
 
@@ -17,6 +18,7 @@ Usage
   sightline <url> [options]                         quick audit (unchanged)
   sightline audit [url] [--config <file>] [options] audit with project rules from a config
   sightline init --preset <name> [--out <file>]     write a ready-made config (presets: ${PRESETS.join(', ')})
+  sightline ui [--port <n>] [--host <addr>]         open the graphical app (English + Persian) in a browser
   sightline secrets <url | folder | repository | git-url> [secrets options]
   sightline unused [folder] [--log <file>] [--json <file>] [--ignore <names>] [--skip-exported] [--fail-on-found]
 
@@ -74,7 +76,7 @@ function parseArgs(argv: string[]) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '-h' || a === '--help') args.help = true;
-    else if (['--quiet', '--skip-exported', '--verify', '--i-own-this', '--fail-on-found', '--only-verified', '--no-history', '--verbose', '--force'].includes(a)) args[a.slice(2)] = true;
+    else if (['--quiet', '--skip-exported', '--verify', '--i-own-this', '--fail-on-found', '--only-verified', '--no-history', '--verbose', '--force', '--no-open'].includes(a)) args[a.slice(2)] = true;
     else if (a.startsWith('--')) args[a.slice(2)] = argv[++i] ?? '';
     else positional.push(a);
   }
@@ -86,6 +88,7 @@ async function main(): Promise<void> {
   if (args.help || (!positional[0] && !args.config && !args.preset)) { console.log(HELP); process.exit(args.help ? 0 : 1); }
   const cmd = positional[0];
   if (cmd === 'init') return runInit(args);
+  if (cmd === 'ui' || cmd === 'serve') return runUi(args);
   if (cmd === 'secrets') return runSecrets(positional[1], args);
   if (cmd === 'unused') return runUnused(positional[1] ?? '.', args);
   if (cmd === 'audit') return runSiteAudit(positional.slice(1), args);
@@ -121,6 +124,45 @@ function failLevel(report: SL.Report): { exit: boolean; reason: string } {
   if (failOn === 'never') return { exit: false, reason: '' };
   if (failOn === 'warn') return { exit: fails > 0 || warns > 0, reason: `${fails} rule failure(s) and ${warns} warning(s)` };
   return { exit: fails > 0, reason: `${fails} rule failure(s)` };
+}
+
+/** `sightline ui` — the graphical app in a browser. Terminal output stays English. */
+async function runUi(args: Record<string, string | boolean>): Promise<void> {
+  const port = args.port ? Number(args.port) : 4319;
+  const host = typeof args.host === 'string' ? args.host : '127.0.0.1';
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    console.error(c.red('\n  Error: --port must be a number between 1 and 65535.\n'));
+    process.exit(2);
+  }
+  console.log(`\n  ${c.bold('Sightline')} ${c.dim(VERSION)}  ${c.dim('graphical app')}`);
+  console.log(`  ${c.dim('Starting the local server (English + Persian interface)…')}`);
+  try {
+    const server = await startServer({
+      port,
+      host,
+      preset: typeof args.preset === 'string' ? args.preset : 'pishkan',
+      log: (line) => console.log(`  ${c.dim(line)}`),
+    });
+    console.log(`\n  ${c.green('✓')} Open ${c.bold(server.url)} in your browser.`);
+    console.log(`  ${c.dim('Press Ctrl+C to stop. The terminal keeps English output only.')}\n`);
+    if (args.open !== false && host !== '0.0.0.0' && host !== '::') {
+      const { spawn } = await import('node:child_process');
+      const cmd = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'start' : 'xdg-open';
+      try { spawn(cmd, [server.url], { stdio: 'ignore', detached: true, shell: process.platform === 'win32' }).unref(); } catch { /* no browser available */ }
+    }
+    await new Promise<void>((resolve) => {
+      const stop = () => { void server.close().then(() => resolve()); };
+      process.once('SIGINT', stop);
+      process.once('SIGTERM', stop);
+    });
+    console.log(c.dim('  Server stopped.'));
+  } catch (err) {
+    const message = (err as Error).message;
+    console.error(c.red(`\n  Error: could not start the graphical app: ${message}`));
+    if (/EADDRINUSE/.test(message)) console.error(c.dim('  Another process is using that port. Try: sightline ui --port 4320'));
+    console.error('');
+    process.exit(2);
+  }
 }
 
 /** `sightline audit [url] [--config …]` and the legacy `sightline <url>`. */

@@ -36,7 +36,33 @@ export interface ReportOptions {
   theme?: 'brand' | 'sightline';
   /** 'pdf' omits interactive parts (live iframe preview). */
   target?: 'html' | 'pdf';
+  /**
+   * Language of the report's own labels. 'fa' adds a Persian summary panel on the cover and sets
+   * the document to right-to-left. Findings keep their English technical text (URLs, headers,
+   * selectors must stay copyable); the Persian panel explains them. The CLI report is always 'en'.
+   */
+  language?: 'en' | 'fa';
 }
+
+/** The Persian wording used by the graphical report when language is 'fa'. */
+const FA_REPORT = {
+  kicker: 'گزارش بررسی سایت',
+  score: 'امتیاز کلی',
+  fixFirst: 'اول این‌ها را درست کنید',
+  issues: (n: number) => `${n} مورد برای اصلاح`,
+  warnings: (n: number) => `${n} هشدار`,
+  passed: (n: number) => `${n} بررسی سالم`,
+  areas: (n: number) => `${n} بخش بررسی شد`,
+  rulesPass: 'همه قوانین پروژه رعایت شده است',
+  rulesFail: (n: number) => `${n} قانون پروژه رعایت نشده است`,
+  prepared: 'تهیه‌شده با دیده‌بان',
+  summaryTitle: 'خلاصه فارسی',
+  summaryIntro: 'این صفحه خلاصه‌ای فارسی از یافته‌های همین گزارش است. جزئیات فنی (نشانی‌ها، نام هدرها و کدها) در ادامه به انگلیسی آمده تا بتوانید آن‌ها را مستقیم کپی کنید.',
+  noIssues: 'مشکل مهمی پیدا نشد.',
+  category: 'بخش',
+  problems: 'مشکل',
+  top: 'مهم‌ترین موارد',
+};
 
 const SYSTEM_FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable", "Segoe UI", Inter, Roboto, "Noto Sans", sans-serif';
 
@@ -71,6 +97,7 @@ const ICON: Record<SL.Status, string> = {
 export function renderHtmlReport(report: SL.Report, options: ReportOptions = {}): string {
   const theme = options.theme ?? 'brand';
   const target = options.target ?? 'html';
+  const fa = options.language === 'fa';
   const host = new URL(report.finalUrl).hostname;
   const b = report.meta.brand;
   const useBrand = theme === 'brand' && b && b.source !== 'default';
@@ -101,7 +128,7 @@ export function renderHtmlReport(report: SL.Report, options: ReportOptions = {})
   <section class="cover">
     <div class="cover-top">
       ${logo ? `<div class="logo-chip"><img src="${esc(logo)}" alt="${esc(siteName)} logo"></div>` : `<div class="logo-chip text">${esc(siteName.slice(0, 2).toUpperCase())}</div>`}
-      <div class="cover-kicker">Website audit report</div>
+      <div class="cover-kicker">${fa ? FA_REPORT.kicker : 'Website audit report'}</div>
     </div>
     <div class="cover-main">
       <h1>${esc(siteName)}</h1>
@@ -110,13 +137,19 @@ export function renderHtmlReport(report: SL.Report, options: ReportOptions = {})
         ${ring(report.score, 210, { track: 'rgba(255,255,255,0.22)', text: onPrimary, stroke: onPrimary })}
         <div>
           <div class="cover-grade">${gradeWord(report.score)}</div>
-          <div class="cover-counts">${totals.fail} issues to fix · ${totals.warn} warnings · ${totals.pass} checks passed</div>
-          ${report.configCheck ? `<div class="cover-counts">${report.configCheck.ok ? 'Project rules: all pass' : `Project rules: ${report.configCheck.fails} failed`}</div>` : ''}
-          <div class="cover-counts">${cats.length} areas audited on ${esc(date.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }))}</div>
+          <div class="cover-counts">${fa
+            ? `${FA_REPORT.issues(totals.fail)} · ${FA_REPORT.warnings(totals.warn)} · ${FA_REPORT.passed(totals.pass)}`
+            : `${totals.fail} issues to fix · ${totals.warn} warnings · ${totals.pass} checks passed`}</div>
+          ${report.configCheck ? `<div class="cover-counts">${report.configCheck.ok
+            ? (fa ? FA_REPORT.rulesPass : 'Project rules: all pass')
+            : (fa ? FA_REPORT.rulesFail(report.configCheck.fails) : `Project rules: ${report.configCheck.fails} failed`)}</div>` : ''}
+          <div class="cover-counts">${fa
+            ? `${FA_REPORT.areas(cats.length)} — ${esc(date.toLocaleDateString('fa-IR', { year: 'numeric', month: 'long', day: 'numeric' }))}`
+            : `${cats.length} areas audited on ${esc(date.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }))}`}</div>
         </div>
       </div>
     </div>
-    <div class="cover-foot">Prepared with Sightline · ${esc(date.toLocaleString())}</div>
+    <div class="cover-foot">${fa ? FA_REPORT.prepared : 'Prepared with Sightline'} · ${esc(date.toLocaleString())}</div>
   </section>`;
 
   const summary = `
@@ -129,6 +162,25 @@ export function renderHtmlReport(report: SL.Report, options: ReportOptions = {})
     ${priorities.length ? `<h3>Fix these first</h3>
     <ol class="priorities">${priorities.map(({ c, x }) => `<li><span class="pill">${esc(CATEGORY_NAMES[c.key])}</span> <strong>${esc(x.title)}</strong> — ${esc(x.detail)}${x.fix ? `<div class="fix">${esc(x.fix)}</div>` : ''}</li>`).join('')}</ol>` : '<h3>No failed checks</h3><p>Nothing critical was found.</p>'}
   </section>`;
+
+  const faPanel = fa ? (() => {
+    const nameFa: Record<string, string> = {
+      rules: 'قوانین پروژه', seo: 'سئو', links: 'لینک‌ها', website: 'سلامت سایت', performance: 'سرعت بارگذاری',
+      hreflang: 'hreflang', cloudflare: 'کلادفلر و DNS', security: 'امنیت', secrets: 'کلیدهای افشاشده',
+      coverage: 'پوشش کد', mobile: 'آیفون و آی‌پد', memory: 'نشتی حافظه', lighthouse: 'لایت‌هاوس',
+    };
+    const top = [...cats].sort((a, b) => b.summary.fail - a.summary.fail || b.summary.warn - a.summary.warn)
+      .flatMap((c) => c.checks.filter((x) => x.status === 'fail' || x.status === 'warn').map((x) => ({ c, x })))
+      .slice(0, 10);
+    const rows = top.map(({ c, x }) => `<tr><td><span class="pill">${esc(nameFa[c.key] ?? c.key)}</span></td>
+      <td><div class="t" dir="auto">${esc(x.title)}</div><div class="d" dir="auto">${esc(x.detail)}</div>${x.fix ? `<div class="fix" dir="auto">${esc(x.fix)}</div>` : ''}</td></tr>`).join('');
+    return `<section class="page fa" lang="fa" dir="rtl">
+      <h2>${FA_REPORT.summaryTitle}</h2>
+      <p class="lead">${FA_REPORT.summaryIntro}</p>
+      <div class="tiles">${cats.map((c) => `<div class="tile">${ring(c.score, 76)}<div class="tile-name">${esc(nameFa[c.key] ?? c.key)}</div><div class="tile-sub">${c.summary.fail} ${FA_REPORT.problems} · ${c.summary.warn} ${FA_REPORT.warnings(1).replace('1 ', '')}</div></div>`).join('')}</div>
+      ${rows ? `<h3>${FA_REPORT.top}</h3><table>${rows}</table>` : `<p>${FA_REPORT.noIssues}</p>`}
+    </section>`;
+  })() : '';
 
   const preview = desktopShot || mobileShot || canFrame ? `
   <section class="page preview">
@@ -189,8 +241,8 @@ export function renderHtmlReport(report: SL.Report, options: ReportOptions = {})
       <table>${rows}</table></section>`;
   }).join('');
 
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(siteName)} — Website audit report</title>
+  return `<!doctype html><html lang="${fa ? 'fa' : 'en'}" dir="${fa ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(siteName)} — ${fa ? 'گزارش بررسی سایت' : 'Website audit report'}</title>
 <style>
   :root { --brand:${primary}; --on-brand:${onPrimary}; --accent:${accent}; --ink:#1d1d1f; --muted:#6e6e73; --hair:#e5e5ea; --soft:#f5f5f7; }
   @page { size: A4; margin: 14mm 0; }
@@ -229,6 +281,9 @@ export function renderHtmlReport(report: SL.Report, options: ReportOptions = {})
   .priorities li { margin:0 0 10px; break-inside:avoid; }
   .pill { display:inline-block; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--on-brand); background:var(--brand); border-radius:999px; padding:2px 8px; vertical-align:1px; }
   .fix { color:var(--accent); margin-top:3px; }
+  .page.fa { font-family:"Vazirmatn","IRANSans",Tahoma,"Noto Naskh Arabic",sans-serif; }
+  .page.fa .lead { max-width:none; }
+  .page.fa table td { padding:8px 6px; }
   .fix b { color:var(--ink); }
   .cur { color:#3a3a3c; margin-top:3px; }
   .cur b, .why b { color:var(--ink); }
@@ -314,6 +369,7 @@ export function renderHtmlReport(report: SL.Report, options: ReportOptions = {})
 </style></head><body>
 ${cover}
 ${summary}
+${faPanel}
 ${rulesHero}
 ${preview}
 ${sections}

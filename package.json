@@ -9,7 +9,7 @@
     "sightline-mcp": "out/mcp/stdio.js"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && tsc -p tsconfig.renderer.json",
+    "build": "tsc -p tsconfig.json && tsc -p tsconfig.renderer.json && node scripts/copy-assets.mjs",
     "prepare": "node scripts/prepare-install.mjs",
     "watch": "tsc -p tsconfig.json --watch",
     "icon": "tsc -p tsconfig.json && electron out/tools/make-icon.js",
@@ -194,7 +194,8 @@
     "CHANGELOG.md",
     "docs/unused-code/**",
     "tsconfig.cli.json",
-    "scripts/prepare-install.mjs"
+    "scripts/prepare-install.mjs",
+    "scripts/copy-assets.mjs"
   ],
   "optionalDependencies": {
     "electron": "^33.2.1",

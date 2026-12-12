@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>__TITLE__</title>
+<style>__CSS__</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">
+    <span class="mark" aria-hidden="true">◎</span>
+    <span class="brand-name" data-t="app.name"></span>
+    <span class="brand-tag muted" data-t="app.tagline"></span>
+  </a>
+  <nav id="nav" aria-label="Main">
+    <button type="button" data-view="audit" data-t="nav.audit"></button>
+    <button type="button" data-view="rules" data-t="nav.rules"></button>
+    <button type="button" data-view="about" data-t="nav.about"></button>
+  </nav>
+  <div id="lang" role="group" aria-label="Language">
+    <button type="button" data-lang="en" lang="en">English</button>
+    <button type="button" data-lang="fa" lang="fa" dir="rtl">فارسی</button>
+  </div>
+</header>
+
+<div id="flash" class="flash" role="status" hidden></div>
+
+<main id="view"><!-- rendered by app.js --></main>
+
+<footer class="foot">
+  <p class="muted" data-t="footer.note"></p>
+  <p class="muted">Sightline · <span id="ver"></span></p>
+</footer>
+
+<script>window.__SL_STRINGS__ = __STRINGS__; window.__SL_FA_HINTS__ = __HINTS__; window.__SL_PRESET__ = __PRESET__; document.getElementById('ver').textContent = '__VERSION__';</script>
+<script>__APP__</script>
+</body>
+</html>

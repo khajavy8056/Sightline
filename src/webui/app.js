@@ -1,0 +1,513 @@
+/*
+ * Sightline graphical app — plain browser JavaScript, no build step and no CDN.
+ * The strings live in the HTML (`window.__SL_STRINGS__`), so switching language never reloads.
+ *
+ * Language policy: the interface is English or Persian. Technical values (URLs, header names,
+ * selectors, the audited page's own title) are always shown exactly as found — they must be
+ * copyable — and the Persian view adds a one-line Persian explanation next to each finding.
+ */
+(function () {
+  'use strict';
+
+  var S = window.__SL_STRINGS__ || { en: {}, fa: {} };
+  var FA_HINTS = window.__SL_FA_HINTS__ || [];
+  var RULES = window.__SL_PRESET__ || null;
+
+  var state = {
+    lang: 'en',
+    view: 'home',          // home | running | report
+    modules: ['rules', 'seo', 'links', 'website'],
+    filter: 'all',
+    report: null,
+    progress: { step: '', pct: 0 },
+    error: '',
+    abort: null,
+  };
+
+  // Named access on window (an element with id="view") would otherwise shadow `$`/`$$`,
+  // because a named property on the object is preferred over `var` on the global scope.
+  var q1 = function (sel, root) { return (root || document).querySelector(sel); };
+  var qa = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
+  var $ = q1;
+  var $$ = qa;
+
+  function t(key, vars) {
+    var dict = S[state.lang] || S.en;
+    var s = dict[key] !== undefined ? dict[key] : (S.en[key] !== undefined ? S.en[key] : key);
+    if (vars) s = s.replace(/\{(\w+)\}/g, function (_, k) { return vars[k] === undefined ? '{' + k + '}' : String(vars[k]); });
+    return s;
+  }
+
+  // Hints arrive as { match: 'pfx:…' | 'inc:…' | 'rx:…' | [rules], text } — the same
+  // table the server uses for the Persian report, so the wording never drifts.
+  function hintMatches(rule, id) {
+    if (typeof rule !== 'string') return false;
+    if (rule.indexOf('pfx:') === 0) return id.indexOf(rule.slice(4)) === 0;
+    if (rule.indexOf('inc:') === 0) return id.indexOf(rule.slice(4)) !== -1;
+    if (rule.indexOf('rx:') === 0) { try { return new RegExp(rule.slice(3)).test(id); } catch (e) { return false; } }
+    return false;
+  }
+
+  function faHint(id) {
+    for (var i = 0; i < FA_HINTS.length; i++) {
+      var m = FA_HINTS[i] && FA_HINTS[i].match;
+      var rules = Array.isArray(m) ? m : [m];
+      for (var j = 0; j < rules.length; j++) if (hintMatches(rules[j], id)) return FA_HINTS[i].text;
+    }
+    return '';
+  }
+
+  function esc(s) {
+    return String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function el(tag, attrs, children) {
+    var node = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) {
+      if (k === 'class') node.className = attrs[k];
+      else if (k === 'html') node.innerHTML = attrs[k];
+      else if (k === 'text') node.textContent = attrs[k];
+      else if (k.slice(0, 2) === 'on') node.addEventListener(k.slice(2), attrs[k]);
+      else if (attrs[k] !== undefined && attrs[k] !== null && attrs[k] !== false) node.setAttribute(k, attrs[k]);
+    });
+    (children || []).forEach(function (c) {
+      if (c === undefined || c === null || c === false) return;
+      node.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
+    });
+    return node;
+  }
+
+  // ---------- language ----------
+  function applyLang(lang) {
+    state.lang = lang;
+    try { localStorage.setItem('sl.lang', lang); } catch (e) { /* private mode */ }
+    var rtl = lang === 'fa';
+    document.documentElement.lang = lang === 'fa' ? 'fa' : 'en';
+    document.documentElement.dir = rtl ? 'rtl' : 'ltr';
+    $$('[data-t]').forEach(function (el) { el.textContent = t(el.getAttribute('data-t')); });
+    $$('[data-t-placeholder]').forEach(function (el) { el.setAttribute('placeholder', t(el.getAttribute('data-t-placeholder'))); });
+    $$('[data-t-aria]').forEach(function (el) { el.setAttribute('aria-label', t(el.getAttribute('data-t-aria'))); });
+    $$('#lang button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-lang') === lang)); });
+    render();
+  }
+
+  // ---------- routing ----------
+  function render() {
+    var root = $('#view');
+    root.innerHTML = '';
+    if (state.view === 'home') root.appendChild(homeView());
+    else if (state.view === 'running') root.appendChild(runningView());
+    else if (state.view === 'report') root.appendChild(reportView());
+    $$('#nav button').forEach(function (b) {
+      var target = b.getAttribute('data-view');
+      b.setAttribute('aria-current', String(target === state.view || (target === 'audit' && state.view !== 'rules')));
+    });
+    window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
+  }
+
+  // ---------- home ----------
+  function homeView() {
+    var wrap = el('section', { class: 'page hero' });
+    wrap.appendChild(el('h1', { class: 'display', text: t('hero.title') }));
+    wrap.appendChild(el('p', { class: 'lead', text: t('hero.lead') }));
+
+    var input = el('input', { id: 'url', type: 'url', class: 'url', 'data-t-placeholder': 'url.placeholder', dir: 'ltr', autocomplete: 'url', spellcheck: 'false' });
+    input.value = localStorage.getItem('sl.url') || '';
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') start(); });
+    var label = el('label', { for: 'url', class: 'label', text: t('url.label') });
+
+    var go = el('button', { class: 'btn primary', type: 'button', text: t('btn.audit'), onclick: function () { start(); } });
+    var goRules = el('button', { class: 'btn', type: 'button', text: t('btn.rulesAudit'), onclick: function () { start(true); } });
+
+    wrap.appendChild(el('div', { class: 'field' }, [label, input, el('div', { class: 'row' }, [go, goRules])]));
+
+    // modules + options
+    var mods = el('div', { class: 'chips' });
+    var ALL = ['rules', 'seo', 'links', 'website', 'security', 'cloudflare', 'hreflang', 'secrets'];
+    ALL.forEach(function (m) {
+      var on = state.modules.indexOf(m) !== -1;
+      var chip = el('button', { class: 'chip' + (on ? ' on' : ''), type: 'button', 'aria-pressed': String(on), text: t('modules.' + m) });
+      chip.addEventListener('click', function () {
+        var i = state.modules.indexOf(m);
+        if (i === -1) state.modules.push(m); else state.modules.splice(i, 1);
+        chip.classList.toggle('on'); chip.setAttribute('aria-pressed', String(i === -1));
+      });
+      mods.appendChild(chip);
+    });
+    wrap.appendChild(el('div', { class: 'block' }, [el('h2', { class: 'h2', text: t('modules.title') }), mods]));
+
+    var pages = el('input', { type: 'number', min: '1', max: '200', class: 'num', id: 'pages', value: String(state.pages || 25) });
+    var links = el('input', { type: 'number', min: '1', max: '2000', class: 'num', id: 'links', value: String(state.links || 150) });
+    var cfg = el('input', { type: 'text', class: 'text', id: 'config', dir: 'ltr', 'data-t-placeholder': 'options.configHelp' });
+    cfg.value = localStorage.getItem('sl.config') || '';
+    wrap.appendChild(el('div', { class: 'block' }, [
+      el('h2', { class: 'h2', text: t('options.title') }),
+      el('div', { class: 'opts' }, [
+        el('div', { class: 'opt' }, [el('label', { for: 'pages', class: 'label', text: t('options.pages') }), pages]),
+        el('div', { class: 'opt' }, [el('label', { for: 'links', class: 'label', text: t('options.links') }), links]),
+      ]),
+      el('div', { class: 'opt wide' }, [el('label', { for: 'config', class: 'label', text: t('options.config') }), cfg]),
+    ]));
+
+    // the Pishkan rules, read from the real preset on the server
+    wrap.appendChild(rulesCard());
+    return wrap;
+  }
+
+  function rulesCard() {
+    var card = el('div', { class: 'block card' });
+    card.appendChild(el('h2', { class: 'h2', text: t('rules.title') }));
+    if (!RULES) {
+      card.appendChild(el('p', { class: 'muted', text: t('rules.error') }));
+      return card;
+    }
+    card.appendChild(el('p', { class: 'lead small', text: t('rules.lead') }));
+
+    function group(titleKey, items, cls) {
+      if (!items || !items.length) return null;
+      var ul = el('ul', { class: 'list ' + (cls || '') });
+      items.forEach(function (x) { ul.appendChild(el('li', { class: 'mono', dir: 'ltr', text: x })); });
+      return el('div', { class: 'rule-group' }, [el('h3', { class: 'h3', text: t(titleKey) }), ul]);
+    }
+
+    var pages = (RULES.pages || []);
+    var pub = pages.filter(function (p) { return p.indexable === true; }).map(function (p) { return p.url; });
+    var priv = pages.filter(function (p) { return p.indexable === false; }).map(function (p) { return p.url; });
+    var grid = el('div', { class: 'rule-grid' });
+    [
+      group('rules.public', pub, 'ok'),
+      group('rules.private', priv, 'lock'),
+      group('rules.robotsDisallow', (RULES.robots || {}).mustIncludeDisallow),
+      group('rules.robotsAllow', (RULES.robots || {}).mustNotIncludeDisallow, 'ok'),
+      group('rules.sitemapInclude', (RULES.sitemap || {}).mustInclude, 'ok'),
+      group('rules.sitemapExclude', (RULES.sitemap || {}).mustNotInclude, 'lock'),
+    ].forEach(function (g) { if (g) grid.appendChild(g); });
+    card.appendChild(grid);
+
+    var schema = pages.filter(function (p) { return (p.requiredSchemaTypes || []).length; });
+    if (schema.length) {
+      var list = el('ul', { class: 'list' });
+      schema.forEach(function (p) {
+        list.appendChild(el('li', {}, [
+          el('code', { dir: 'ltr', text: p.url }),
+          el('span', { class: 'muted', text: ' — ' }),
+          el('span', { dir: 'ltr', text: (p.requiredSchemaTypes || []).join(', ') }),
+        ]));
+      });
+      card.appendChild(el('div', { class: 'rule-group wide' }, [el('h3', { class: 'h3', text: t('rules.schema') }), list]));
+    }
+    return card;
+  }
+
+  // ---------- run ----------
+  function start(withRules) {
+    var urlInput = $('#url');
+    var url = (urlInput && urlInput.value || '').trim();
+    if (!url) { flashError(t('error.url')); return; }
+    try { localStorage.setItem('sl.url', url); } catch (e) { /* ignore */ }
+    var cfgEl = $('#config');
+    var config = cfgEl && cfgEl.value.trim() ? cfgEl.value.trim() : '';
+    try { localStorage.setItem('sl.config', config); } catch (e) { /* ignore */ }
+
+    state.pages = Number(($('#pages') || {}).value) || 25;
+    state.links = Number(($('#links') || {}).value) || 150;
+    var modules = state.modules.slice();
+    if (withRules && modules.indexOf('rules') === -1) modules.push('rules');
+    if (withRules && !config) config = 'preset';   // the server resolves the Pishkan preset
+
+    state.error = '';
+    state.report = null;
+    state.progress = { step: t('progress.starting'), pct: 0 };
+    state.view = 'running';
+    render();
+
+    var controller = new AbortController();
+    state.abort = controller;
+    fetch('/api/audit', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ url: url, modules: modules, maxPages: state.pages, maxLinks: state.links, config: config }),
+      signal: controller.signal,
+    }).then(function (res) {
+      if (!res.ok) return res.json().then(function (j) { throw new Error(j.error || ('HTTP ' + res.status)); });
+      if (!res.body || !res.body.getReader) return res.text().then(handleLines);
+      var reader = res.body.getReader();
+      var decoder = new TextDecoder();
+      var buffer = '';
+      function pump() {
+        return reader.read().then(function (r) {
+          if (r.done) { if (buffer.trim()) handleLine(buffer); return; }
+          buffer += decoder.decode(r.value, { stream: true });
+          var parts = buffer.split('\n');
+          buffer = parts.pop();
+          parts.forEach(handleLine);
+          return pump();
+        });
+      }
+      return pump();
+    }).catch(function (err) {
+      if (err && err.name === 'AbortError') { state.view = 'home'; render(); return; }
+      state.error = err.message || String(err);
+      state.view = 'home';
+      render();
+      flashError(state.error);
+    });
+  }
+
+  function handleLines(text) { text.split('\n').forEach(handleLine); }
+
+  function handleLine(line) {
+    if (!line || !line.trim()) return;
+    var msg;
+    try { msg = JSON.parse(line); } catch (e) { return; }
+    if (msg.type === 'progress') {
+      state.progress = { step: msg.step, pct: msg.pct };
+      if (state.view === 'running') updateProgress();
+    } else if (msg.type === 'report') {
+      state.report = msg.report;
+      state.view = 'report';
+      state.filter = 'all';
+      render();
+    } else if (msg.type === 'error') {
+      state.error = msg.error;
+      state.view = 'home';
+      render();
+      flashError(msg.error);
+    }
+  }
+
+  function runningView() {
+    var wrap = el('section', { class: 'page run' });
+    wrap.appendChild(el('h1', { class: 'display small', text: t('progress.title') }));
+    var bar = el('div', { class: 'bar' }, [el('i', { id: 'bar-fill', style: 'width:' + state.progress.pct + '%' })]);
+    wrap.appendChild(bar);
+    wrap.appendChild(el('p', { class: 'step', id: 'step', text: state.progress.step }));
+    wrap.appendChild(el('button', {
+      class: 'btn', type: 'button', text: t('btn.cancel'),
+      onclick: function () { if (state.abort) state.abort.abort(); },
+    }));
+    return wrap;
+  }
+
+  function updateProgress() {
+    var fill = $('#bar-fill'); if (fill) fill.style.width = state.progress.pct + '%';
+    var step = $('#step'); if (step) step.textContent = state.progress.step;
+  }
+
+  function flashError(msg) {
+    var box = $('#flash');
+    if (!box) return;
+    box.textContent = msg;
+    box.hidden = false;
+    clearTimeout(flashError._t);
+    flashError._t = setTimeout(function () { box.hidden = true; }, 8000);
+  }
+
+  // ---------- report ----------
+  function scoreWord(score) {
+    if (score === null || score === undefined) return '—';
+    return score >= 90 ? t('report.good') : score >= 50 ? t('report.needsWork') : t('report.poor');
+  }
+
+  function ring(score, size) {
+    var r = size / 2 - Math.max(5, size / 14);
+    var c = 2 * Math.PI * r;
+    var v = score || 0;
+    var color = score == null ? '#c7c7cc' : score >= 90 ? 'var(--ok)' : score >= 50 ? 'var(--warn)' : 'var(--bad)';
+    return '<svg class="ring" width="' + size + '" height="' + size + '" viewBox="0 0 ' + size + ' ' + size + '" role="img">' +
+      '<circle cx="' + size / 2 + '" cy="' + size / 2 + '" r="' + r + '" fill="none" stroke="var(--soft)" stroke-width="' + Math.max(5, size / 14) + '"/>' +
+      '<circle cx="' + size / 2 + '" cy="' + size / 2 + '" r="' + r + '" fill="none" stroke="' + color + '" stroke-width="' + Math.max(5, size / 14) + '" stroke-linecap="round" stroke-dasharray="' + (c * v / 100) + ' ' + c + '" transform="rotate(-90 ' + size / 2 + ' ' + size / 2 + ')"/>' +
+      '<text x="50%" y="50%" dy=".35em" text-anchor="middle" font-size="' + size * 0.3 + '" font-weight="700" fill="var(--ink)">' + (score == null ? '—' : score) + '</text></svg>';
+  }
+
+  var ICON = { pass: '✓', warn: '!', fail: '✗', info: 'i' };
+
+  function reportView() {
+    var r = state.report;
+    var wrap = el('section', { class: 'page report' });
+
+    // header: score + actions
+    var cats = Object.keys(r.categories || {}).map(function (k) { return r.categories[k]; }).filter(Boolean);
+    cats.sort(function (a, b) { return a.key === 'rules' ? -1 : b.key === 'rules' ? 1 : 0; });
+    var totals = cats.reduce(function (a, c) {
+      a.pass += c.summary.pass; a.warn += c.summary.warn; a.fail += c.summary.fail; return a;
+    }, { pass: 0, warn: 0, fail: 0 });
+
+    var head = el('div', { class: 'report-head' });
+    head.innerHTML = ring(r.score, 108) +
+      '<div class="head-text"><h1 class="display small" dir="ltr">' + esc(r.finalUrl) + '</h1>' +
+      '<p class="muted">' + esc(t('report.score')) + ': <b>' + (r.score == null ? '—' : r.score) + '/100</b> · ' + esc(scoreWord(r.score)) +
+      ' · ' + esc(t('report.meta', { pass: totals.pass, warn: totals.warn, fail: totals.fail })) + '</p>' +
+      (r.meta && r.meta.title ? '<p class="muted small" dir="auto">' + esc(r.meta.title) + '</p>' : '') + '</div>';
+    wrap.appendChild(head);
+
+    if (r.configCheck) {
+      var ok = r.configCheck.ok;
+      wrap.appendChild(el('div', { class: 'verdict ' + (ok ? 'ok' : 'bad'), text: ok ? t('report.rulesPass') : t('report.rulesFail', { n: r.configCheck.fails }) }));
+    }
+
+    // export buttons
+    var actions = el('div', { class: 'row' });
+    actions.appendChild(el('button', { class: 'btn small', type: 'button', text: t('report.exportHtml'), onclick: function () { return download('/api/report.html', r, 'seo-report.html', 'text/html'); } }));
+    actions.appendChild(el('button', { class: 'btn small', type: 'button', text: t('report.exportJson'), onclick: function () { return downloadJson(r); } }));
+    actions.appendChild(el('button', { class: 'btn small', type: 'button', text: t('report.exportMd'), onclick: function () { return download('/api/report.md', r, 'seo-report.md', 'text/markdown'); } }));
+    actions.appendChild(el('button', { class: 'btn primary small', type: 'button', text: t('btn.newAudit'), onclick: function () { state.view = 'home'; render(); } }));
+    wrap.appendChild(actions);
+
+    // category tiles
+    var tiles = el('div', { class: 'tiles' });
+    cats.forEach(function (c) {
+      var tile = el('button', { class: 'tile', type: 'button', 'aria-pressed': String(state.filter === c.key) });
+      tile.innerHTML = ring(c.score, 64) + '<span class="tile-name">' + esc(t('cat.' + c.key)) + '</span>' +
+        '<span class="tile-sub">' + esc(t('report.meta', { pass: c.summary.pass, warn: c.summary.warn, fail: c.summary.fail })) + '</span>';
+      tile.addEventListener('click', function () {
+        state.filter = state.filter === c.key ? 'all' : c.key;
+        render();
+      });
+      tiles.appendChild(tile);
+    });
+    wrap.appendChild(el('h2', { class: 'h2', text: t('report.categories') }));
+    wrap.appendChild(tiles);
+
+    // pages with problems (rules category only)
+    var rules = r.categories && r.categories.rules;
+    if (rules && r.ruleSummary && r.ruleSummary.length) {
+      var table = el('table', { class: 'pages-table' });
+      table.innerHTML = '<thead><tr><th>' + esc(t('report.pages')) + '</th><th></th></tr></thead>';
+      var tb = el('tbody');
+      r.ruleSummary.forEach(function (p) {
+        var tr = el('tr');
+        tr.appendChild(el('td', { dir: 'ltr', class: 'mono', text: p.target }));
+        var badges = el('td', { class: 'badges' });
+        if (p.fails) badges.appendChild(el('span', { class: 'badge bad', text: String(p.fails) }));
+        if (p.warns) badges.appendChild(el('span', { class: 'badge warn', text: String(p.warns) }));
+        tr.appendChild(badges);
+        tb.appendChild(tr);
+      });
+      table.appendChild(tb);
+      wrap.appendChild(table);
+    }
+
+    // filter row + findings
+    var filterRow = el('div', { class: 'chips' });
+    [['all', 'report.filterAll'], ['issues', 'report.filterIssues'], ['pass', 'report.filterPassed']].forEach(function (f) {
+      var on = (state.filter === f[0]) || (f[0] !== 'all' && f[0] !== 'issues' && f[0] !== 'pass' && state.filter === f[0]);
+      var b = el('button', { class: 'chip' + (on ? ' on' : ''), type: 'button', text: t(f[1]), 'aria-pressed': String(on) });
+      b.addEventListener('click', function () { state.filter = f[0]; render(); });
+      filterRow.appendChild(b);
+    });
+    wrap.appendChild(el('div', { class: 'findings-head' }, [el('h2', { class: 'h2', text: t('report.details') }), filterRow]));
+
+    cats.forEach(function (c) {
+      var categoryOnly = state.filter !== 'all' && state.filter !== 'issues' && state.filter !== 'pass';
+      if (categoryOnly && state.filter !== c.key) return;
+      var checks = c.checks.filter(function (x) {
+        if (categoryOnly) return true;
+        if (state.filter === 'pass') return x.status === 'pass';
+        if (state.filter === 'issues') return x.status === 'fail' || x.status === 'warn';
+        return true;
+      });
+      if (!checks.length && state.filter !== 'all') return;
+      wrap.appendChild(categoryBlock(c, checks));
+    });
+    return wrap;
+  }
+
+  function categoryBlock(c, checks) {
+    var det = el('details', { class: 'cat', open: c.key === 'rules' });
+    var sum = el('summary', { class: 'cat-sum' });
+    sum.innerHTML = '<span class="cat-name">' + esc(t('cat.' + c.key)) + '</span>' +
+      '<span class="cat-score">' + (c.score == null ? '—' : c.score) + '</span>' +
+      '<span class="cat-meta muted">' + esc(t('report.meta', { pass: c.summary.pass, warn: c.summary.warn, fail: c.summary.fail })) + '</span>';
+    det.appendChild(sum);
+    var list = el('div', { class: 'checks' });
+    if (!checks.length) list.appendChild(el('p', { class: 'muted', text: t('report.empty') }));
+    checks.slice().sort(function (a, b) {
+      var rank = { fail: 0, warn: 1, pass: 2, info: 3 };
+      return rank[a.status] - rank[b.status];
+    }).forEach(function (ch) { list.appendChild(checkRow(ch)); });
+    det.appendChild(list);
+    return det;
+  }
+
+  function checkRow(ch) {
+    var row = el('div', { class: 'check ' + ch.status });
+    var head = el('div', { class: 'check-head' }, [
+      el('span', { class: 'ico ' + ch.status, 'aria-hidden': 'true', text: ICON[ch.status] || '·' }),
+      el('span', { class: 'sr', text: t('status.' + ch.status) }),
+      el('span', { class: 'check-title', text: ch.title }),
+    ]);
+    row.appendChild(head);
+    row.appendChild(el('p', { class: 'check-detail', dir: 'auto', text: ch.detail }));
+    if (ch.status !== 'pass') {
+      var hint = state.lang === 'fa' ? faHint(ch.id) : '';
+      if (hint) row.appendChild(el('p', { class: 'check-hint', text: hint }));
+      if (ch.current) row.appendChild(labelLine('report.current', ch.current));
+      if (ch.why) row.appendChild(labelLine('report.why', ch.why));
+      if (ch.fix) row.appendChild(labelLine('report.fix', ch.fix));
+    }
+    if (ch.items && ch.items.length) {
+      var ul = el('ul', { class: 'items' });
+      ch.items.slice(0, 12).forEach(function (i) { ul.appendChild(el('li', { dir: 'ltr', class: 'mono', text: i })); });
+      if (ch.items.length > 12) ul.appendChild(el('li', { class: 'muted', text: '… +' + (ch.items.length - 12) }));
+      row.appendChild(ul);
+    }
+    return row;
+  }
+
+  function labelLine(key, value) {
+    var p = el('p', { class: 'check-line' });
+    p.appendChild(el('b', { text: t(key) + ': ' }));
+    p.appendChild(el('span', { dir: 'auto', text: value }));
+    return p;
+  }
+
+  // ---------- downloads ----------
+  function download(endpoint, report, filename, type) {
+    return fetch(endpoint, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ report: report, lang: state.lang }) })
+      .then(function (res) { if (!res.ok) throw new Error('HTTP ' + res.status); return res.text(); })
+      .then(function (text) { save(filename, text, type); flashError(t('report.downloaded')); })
+      .catch(function (err) { flashError(t('error.connection') + ' (' + err.message + ')'); });
+  }
+
+  function downloadJson(report) {
+    try { save('seo-report.json', JSON.stringify(report, null, 2), 'application/json'); } catch (e) { flashError(t('error.connection')); }
+  }
+
+  function save(name, text, type) {
+    var blob = new Blob([text], { type: type + ';charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+
+  // ---------- boot ----------
+  document.addEventListener('DOMContentLoaded', function () {
+    $$('#lang button').forEach(function (b) {
+      b.addEventListener('click', function () { applyLang(b.getAttribute('data-lang')); });
+    });
+    $$('#nav button').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var v = b.getAttribute('data-view');
+        if (v === 'rules' || v === 'about') {
+          // rules and about live on the home page as cards
+          state.view = 'home'; render();
+          var target = v === 'rules' ? '.card' : '.hero';
+          var el = $(target);
+          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } else {
+          state.view = 'home'; render();
+        }
+      });
+    });
+    var saved = 'en';
+    try { saved = localStorage.getItem('sl.lang') || 'en'; } catch (e) { /* ignore */ }
+    if (saved !== 'en' && saved !== 'fa') saved = 'en';
+    applyLang(saved);
+  });
+})();
