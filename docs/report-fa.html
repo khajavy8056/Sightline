@@ -1,0 +1,774 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>دیده‌بان (Sightline) — گزارش کامل کارکرد سیستم</title>
+<style>
+  :root {
+    --ink: #12161c; --muted: #5b6672; --hair: #e3e7ec; --card: #fff;
+    --bg: #f6f8fa; --accent: #0b6b53; --accent-soft: #e8f4ef;
+    --warn: #8a5a00; --warn-soft: #fdf3e2; --fail: #a3231c; --fail-soft: #fdeceb;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --radius: 14px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ink: #e9edf2; --muted: #a3aeb9; --hair: #2a323b; --card: #161b21;
+      --bg: #0e1216; --accent: #4fd1a5; --accent-soft: #12241d;
+      --warn: #f0b757; --warn-soft: #241d0d; --fail: #f58a80; --fail-soft: #2a1512;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: "Vazirmatn", "IRANSans", "Segoe UI", Tahoma, sans-serif;
+    line-height: 1.95; font-size: 16px;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 48px 22px 90px; }
+  header.cover {
+    background: linear-gradient(135deg, var(--accent-soft), var(--card));
+    border: 1px solid var(--hair); border-radius: 22px; padding: 34px 30px; margin-bottom: 34px;
+  }
+  .kicker { font-size: 13px; letter-spacing: .04em; color: var(--accent); font-weight: 700; margin: 0 0 6px; }
+  h1 { font-size: 34px; line-height: 1.4; margin: 0 0 10px; }
+  .lead { color: var(--muted); margin: 0; font-size: 17px; }
+  .meta { margin-top: 18px; display: flex; gap: 10px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+  .meta span { background: var(--card); border: 1px solid var(--hair); border-radius: 999px; padding: 5px 12px; }
+  nav.toc {
+    background: var(--card); border: 1px solid var(--hair); border-radius: var(--radius);
+    padding: 20px 24px; margin-bottom: 34px;
+  }
+  nav.toc h2 { font-size: 15px; margin: 0 0 10px; color: var(--muted); }
+  nav.toc ol { margin: 0; padding-inline-start: 20px; columns: 2; column-gap: 28px; }
+  @media (max-width: 640px) { nav.toc ol { columns: 1; } h1 { font-size: 26px; } }
+  nav.toc a { color: var(--ink); text-decoration: none; border-bottom: 1px solid transparent; }
+  nav.toc a:hover { border-color: var(--accent); color: var(--accent); }
+  section { background: var(--card); border: 1px solid var(--hair); border-radius: var(--radius); padding: 26px 28px; margin-bottom: 22px; }
+  h2 { font-size: 23px; margin: 0 0 14px; padding-bottom: 10px; border-bottom: 1px solid var(--hair); }
+  h3 { font-size: 17px; margin: 26px 0 8px; }
+  h4 { font-size: 15px; margin: 18px 0 6px; color: var(--muted); }
+  p { margin: 0 0 12px; }
+  ul, ol { padding-inline-start: 22px; margin: 0 0 14px; }
+  li { margin-bottom: 6px; }
+  code { font-family: var(--mono); font-size: .88em; background: var(--accent-soft); border-radius: 6px; padding: 1px 6px; direction: ltr; display: inline-block; }
+  pre {
+    direction: ltr; text-align: left; background: #0d1117; color: #e6edf3;
+    border-radius: 12px; padding: 16px 18px; overflow-x: auto; font-family: var(--mono);
+    font-size: 13px; line-height: 1.75; margin: 0 0 16px;
+  }
+  pre code { background: none; padding: 0; color: inherit; display: inline; }
+  table { width: 100%; border-collapse: collapse; margin: 0 0 16px; font-size: 14.5px; }
+  th, td { text-align: right; padding: 9px 10px; border-bottom: 1px solid var(--hair); vertical-align: top; }
+  th { background: var(--bg); font-size: 13px; color: var(--muted); font-weight: 700; }
+  td code { white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  .note, .tip, .warnbox {
+    border-radius: 10px; padding: 12px 16px; margin: 0 0 16px; font-size: 14.5px;
+    border-inline-start: 4px solid var(--accent); background: var(--accent-soft);
+  }
+  .tip { border-color: var(--warn); background: var(--warn-soft); }
+  .warnbox { border-color: var(--fail); background: var(--fail-soft); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+  .box { border: 1px solid var(--hair); border-radius: 12px; padding: 14px 16px; background: var(--bg); }
+  .box b { display: block; margin-bottom: 4px; }
+  .box span { color: var(--muted); font-size: 14px; }
+  footer { color: var(--muted); font-size: 13.5px; text-align: center; padding: 20px 0 0; }
+  .badge { display: inline-block; font-size: 12px; border-radius: 999px; padding: 2px 10px; background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+  .badge.w { background: var(--warn-soft); color: var(--warn); }
+  .badge.f { background: var(--fail-soft); color: var(--fail); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="cover">
+  <p class="kicker">گزارش کامل سیستم</p>
+  <h1>دیده‌بان — بررسی سایت، قوانین پروژه و گزارش</h1>
+  <p class="lead">
+    این سند توضیح می‌دهد این سیستم چه کاری انجام می‌دهد، از چه بخش‌هایی ساخته شده، چه چیزهایی را بررسی می‌کند،
+    چطور آن را نصب و اجرا کنید و گزارش‌ها را چطور بخوانید. همهٔ مثال‌های خط فرمان انگلیسی هستند، چون
+    خروجی ترمینال عمداً فقط انگلیسی است؛ متن فارسی فقط در محیط گرافیکی و در همین سند دیده می‌شود.
+  </p>
+  <div class="meta">
+    <span>نسخهٔ ۱.۲.۰</span>
+    <span>بستهٔ <code>@pishkan/seo-guard</code></span>
+    <span>رابط دوزبانه: فارسی و انگلیسی</span>
+    <span>۱۱۸ آزمون خودکار</span>
+  </div>
+</header>
+
+<nav class="toc">
+  <h2>فهرست</h2>
+  <ol>
+    <li><a href="#what">این سیستم چیست</a></li>
+    <li><a href="#install">نصب و راه‌اندازی</a></li>
+    <li><a href="#surfaces">چهار سطح استفاده</a></li>
+    <li><a href="#cli">دستورهای خط فرمان</a></li>
+    <li><a href="#modules">ماژول‌های بررسی</a></li>
+    <li><a href="#rules">قانون‌های پروژه و فایل تنظیمات</a></li>
+    <li><a href="#preset">قانون‌های آمادهٔ پیشکان</a></li>
+    <li><a href="#schema">اعتبارسنجی داده‌های ساختاریافته</a></li>
+    <li><a href="#reports">گزارش‌ها و خروجی‌ها</a></li>
+    <li><a href="#scoring">شیوهٔ امتیازدهی</a></li>
+    <li><a href="#exit">کد خروج و کاربرد در CI</a></li>
+    <li><a href="#gui">محیط گرافیکی دوزبانه</a></li>
+    <li><a href="#api">سرور محلی و رابط برنامه‌نویسی</a></li>
+    <li><a href="#secrets">اسکنر کلیدهای افشاشده</a></li>
+    <li><a href="#unused">یافتن کد و فایل بی‌استفاده</a></li>
+    <li><a href="#mcp">اتصال به برنامه‌های هوش مصنوعی</a></li>
+    <li><a href="#privacy">حریم خصوصی و امنیت</a></li>
+    <li><a href="#structure">ساختار پروژه</a></li>
+    <li><a href="#faq">پرسش‌های کوتاه</a></li>
+  </ol>
+</nav>
+
+<section id="what">
+  <h2>۱. این سیستم چیست</h2>
+  <p>
+    دیده‌بان یک ابزار بررسی سایت است که هم مثل ابزارهای سئو کار می‌کند و هم — و مهم‌تر از آن — قواعد اختصاصی
+    پروژه را می‌سنجد: کدام صفحه باید در گوگل دیده شود، کدام صفحه باید بیرون بماند، در <code>robots.txt</code>
+    چه چیزی باید مسدود یا آزاد باشد، <code>sitemap.xml</code> چه صفحه‌هایی را باید داشته باشد و هر صفحه چه
+    دادهٔ ساختاریافته‌ای لازم دارد.
+  </p>
+  <p>
+    نتیجه به‌صورت یک گزارش روشن درمی‌آید: برای هر مورد می‌گوید وضعیت فعلی چیست، چرا مهم است و چطور اصلاح
+    می‌شود. اگر یک قاعدهٔ پروژه رعایت نشده باشد، برنامه با کد خروج ناموفق تمام می‌شود؛ به این ترتیب می‌توان
+    آن را روی هر درخواست ادغام کد (pull request) اجرا کرد و نگذاشت صفحهٔ خصوصی وارد گوگل شود.
+  </p>
+  <div class="grid">
+    <div class="box"><b>بررسی سایت زنده</b><span>آدرس را می‌دهید و ابزار صفحه‌ها، لینک‌ها، هدرها، robots، sitemap و JSON-LD را می‌خواند.</span></div>
+    <div class="box"><b>قانون‌های پروژه</b><span>یک فایل تنظیمات می‌گوید چه چیزی درست است؛ ابزار همان را می‌سنجد و نتیجهٔ قطعی می‌دهد.</span></div>
+    <div class="box"><b>گزارش دوزبانه</b><span>همان گزارش هم به انگلیسی و هم به فارسی، با چیدمان راست‌به‌چپ، ساخته می‌شود.</span></div>
+    <div class="box"><b>قابل استفاده در CI</b><span>کد خروج، آستانهٔ امتیاز و خروجی JSON و Markdown برای خط تولید آماده است.</span></div>
+  </div>
+</section>
+
+<section id="install">
+  <h2>۲. نصب و راه‌اندازی</h2>
+  <h3>نصب یک‌مرحله‌ای</h3>
+  <p>سه راه برای نصب وجود دارد؛ هر سه یک بستهٔ واحد را نصب می‌کنند.</p>
+  <pre><code># ۱) از مخزن گیت (نسخهٔ سازگار با پیشکان)
+npm i -D github:khajavy8056/Sightline
+
+# ۲) از مخزن اصلی
+npm i -D github:Zubair-hussain/Sightline
+
+# ۳) یا فقط یک‌بار امتحان کنید، بدون نصب
+npx github:khajavy8056/Sightline http://localhost:3000</code></pre>
+
+  <div class="note">
+    هنگام نصب، اسکریپت <code>prepare</code> خودش تصمیم می‌گیرد چه چیزی را بسازد: اگر کتابخانهٔ اپ دسکتاپ
+    (Electron) نصب نشده باشد، فقط بخش خط فرمان و ابزارها کامپایل می‌شوند. هیچ پکیج سنگین وابسته به گرافیک
+    برای نصب لازم نیست. اگر اپ دسکتاپ را می‌خواهید، همان‌طور که در ادامه آمده آن را جدا نصب کنید.
+  </div>
+
+  <h3>ساخت و اجرا از سورس</h3>
+  <pre><code>git clone https://github.com/khajavy8056/Sightline.git
+cd Sightline
+npm install --ignore-scripts     # نصب وابستگی‌ها بدون اجرای اسکریپت‌های نصب
+npm run build                    # کامپایل خط فرمان، ابزارها و دارایی‌های رابط گرافیکی
+node out/cli/sightline.js --help</code></pre>
+
+  <h3>اپ دسکتاپ (اختیاری)</h3>
+  <p>
+    بررسی‌های سنگین‌تر — لایت‌هاوس، شاخص‌های Core Web Vitals، پوشش کد، آیفون و آیپد و نشتی حافظه — به موتور
+    مرورگر نیاز دارند و فقط در اپ دسکتاپ اجرا می‌شوند. برای ساخت آن:
+  </p>
+  <pre><code>npm run desktop:build</code></pre>
+  <p>
+    اگر Electron نصب نباشد، این دستور با یک پیام روشن متوقف می‌شود و بقیهٔ ابزار دست‌نخورده کار می‌کند.
+  </p>
+</section>
+
+<section id="surfaces">
+  <h2>۳. چهار سطح استفاده</h2>
+  <table>
+    <thead><tr><th>سطح</th><th>برای چه کسی</th><th>چطور اجرا می‌شود</th></tr></thead>
+    <tbody>
+      <tr><td>خط فرمان</td><td>توسعه‌دهنده، اسکریپت CI، کار سرور</td><td><code>sightline &lt;url&gt;</code></td></tr>
+      <tr><td>محیط گرافیکی محلی (دوزبانه)</td><td>کاربر غیرفنی، بررسی سریع، مشاهدهٔ گزارش</td><td><code>sightline ui</code></td></tr>
+      <tr><td>اپ دسکتاپ</td><td>بررسی کامل با مرورگر واقعی</td><td>فایل نصبی ویندوز / <code>npm run desktop</code></td></tr>
+      <tr><td>سرویس MCP</td><td>برنامه‌های هوش مصنوعی مثل Claude یا Cursor</td><td><code>sightline-mcp</code></td></tr>
+    </tbody>
+  </table>
+  <p>
+    همهٔ این سطوح از یک موتور مشترک استفاده می‌کنند؛ بنابراین نتیجه‌ای که در ترمینال می‌بینید با نتیجهٔ رابط
+    گرافیکی و اپ دسکتاپ یکی است.
+  </p>
+</section>
+
+<section id="cli">
+  <h2>۴. دستورهای خط فرمان</h2>
+  <pre><code>sightline &lt;url&gt;                                   بررسی سریع
+sightline audit [url] --config &lt;file&gt;            بررسی با قانون‌های پروژه
+sightline init --preset pishkan --out ./sightline.config.mjs   ساخت فایل تنظیمات آماده
+sightline ui [--port 4319] [--host 127.0.0.1]    باز کردن محیط گرافیکی
+sightline secrets &lt;url | folder | repository&gt;    جست‌وجوی کلیدهای افشاشده
+sightline unused [folder]                        یافتن فایل و کد بی‌استفاده</code></pre>
+
+  <h3>گزینه‌های بررسی</h3>
+  <table>
+    <thead><tr><th>گزینه</th><th>کار</th></tr></thead>
+    <tbody>
+      <tr><td><code>--config &lt;file&gt;</code></td><td>فایل قانون‌های پروژه: <code>.mjs</code>، <code>.js</code>، <code>.cjs</code>، <code>.json</code> یا نام یک قانون آماده مثل <code>pishkan</code></td></tr>
+      <tr><td><code>--fail-on &lt;level&gt;</code></td><td>تعیین اینکه چه چیزی باعث شکست شود: <code>fail</code> (پیش‌فرض)، <code>warn</code> یا <code>never</code></td></tr>
+      <tr><td><code>--pages &lt;n&gt;</code></td><td>تعداد صفحه‌هایی که برای بررسی‌های سراسری خزش می‌شود</td></tr>
+      <tr><td><code>--links &lt;n&gt;</code></td><td>حداکثر لینک‌هایی که وضعیتشان بررسی می‌شود</td></tr>
+      <tr><td><code>--modules &lt;list&gt;</code></td><td>فهرست ماژول‌ها با کاما: <code>seo,rules,links,website,security,cloudflare,hreflang</code></td></tr>
+      <tr><td><code>--json &lt;file&gt;</code></td><td>نوشتن گزارش کامل به‌صورت JSON</td></tr>
+      <tr><td><code>--html &lt;file&gt;</code></td><td>نوشتن گزارش HTML مستقل</td></tr>
+      <tr><td><code>--markdown &lt;file&gt;</code></td><td>نوشتن خلاصهٔ Markdown (مناسب برای کامنت درخواست ادغام)</td></tr>
+      <tr><td><code>--test-cases &lt;file&gt;</code></td><td>ساخت نقشهٔ آزمون روز راه‌اندازی: <code>.csv</code>، <code>.md</code> یا <code>.spec.ts</code> برای Playwright</td></tr>
+      <tr><td><code>--fail-under &lt;n&gt;</code></td><td>اگر امتیاز کلی کمتر از n بود، با کد ۱ خارج شو</td></tr>
+      <tr><td><code>--verbose</code></td><td>نمایش موارد سالم هم، نه فقط مشکل‌ها</td></tr>
+      <tr><td><code>--quiet</code></td><td>فقط نتیجهٔ نهایی</td></tr>
+    </tbody>
+  </table>
+
+  <h3>نمونهٔ کامل</h3>
+  <pre><code>sightline audit http://localhost:3000 \
+  --config ./sightline.config.mjs \
+  --pages 25 --links 150 \
+  --json ./seo-report/report.json \
+  --html ./seo-report/index.html \
+  --markdown ./seo-report/report.md</code></pre>
+
+  <div class="tip">
+    آدرس را همیشه با پروتکل بنویسید (<code>http://localhost:3000</code>). اگر فقط
+    <code>localhost:3000</code> بنویسید، آدرس به‌صورت <code>https</code> تفسیر می‌شود و اتصال برقرار نمی‌شود.
+  </div>
+</section>
+
+<section id="modules">
+  <h2>۵. ماژول‌های بررسی</h2>
+  <p>هر ماژول یک دستهٔ مستقل از بررسی‌هاست و در گزارش یک بخش و یک امتیاز جدا دارد.</p>
+  <table>
+    <thead><tr><th>ماژول</th><th>چه چیزی بررسی می‌شود</th><th>کجا اجرا می‌شود</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><b>قانون‌های پروژه</b><br><code>rules</code></td>
+        <td>صفحه‌های عمومی ایندکس‌شدنی باشند، صفحه‌های خصوصی noindex باشند، robots درست باشد، sitemap کامل و پاکیزه باشد، JSON-LD هر صفحه معتبر و کامل باشد. تنها ماژولی است که کد خروج را تعیین می‌کند.</td>
+        <td>همه‌جا</td>
+      </tr>
+      <tr>
+        <td><b>سئو</b><br><code>seo</code></td>
+        <td>عنوان صفحه، توضیحات متا، ساختار تیترها، canonical، noindex، زبان سند، متن جایگزین تصویر، عمق محتوا، داده‌های ساختاریافته، تگ‌های Open Graph و کارت توییتر، ساختار نشانی، عنوان‌های تکراری در خزش، حضور در نقشهٔ سایت.</td>
+        <td>همه‌جا</td>
+      </tr>
+      <tr>
+        <td><b>لینک‌ها</b><br><code>links</code></td>
+        <td>همهٔ لینک‌های صفحه: ۴۰۴ و ۵xx، زنجیرهٔ ریدایرکت، لینک خالی یا <code>javascript:</code>، لینک بدون متن خوانا، و <code>target=_blank</code> بدون <code>rel=noopener</code>.</td>
+        <td>همه‌جا</td>
+      </tr>
+      <tr>
+        <td><b>سلامت سایت</b><br><code>website</code></td>
+        <td>HTTPS و ریدایرکت از http، گواهی TLS و انقضا، هدرهای امنیتی، فشرده‌سازی متن، کش، HTTP/3، زمان پاسخ سرور، doctype، کدگذاری نویسه‌ها، حجم HTML، اسکریپت‌های مسدودکنندهٔ رندر.</td>
+        <td>همه‌جا</td>
+      </tr>
+      <tr>
+        <td><b>امنیت</b><br><code>security</code></td>
+        <td>Content-Security-Policy، Referrer-Policy، Permissions-Policy، nosniff، COOP، <code>security.txt</code>، SPF و DMARC، احتمال تصاحب زیردامنه، زیردامنه‌های لو‌رفته در گزارش‌های گواهی.</td>
+        <td>همه‌جا</td>
+      </tr>
+      <tr>
+        <td><b>کلادفلر و DNS</b><br><code>cloudflare</code></td>
+        <td>تشخیص پراکسی، کش لبه، حداقل نسخهٔ TLS، افشای IP مبدأ، DNSSEC، CAA، SPF و DMARC. با توکن فقط‌خواندنی، تنظیمات منطقه (WAF، محدودیت نرخ، Bot Fight Mode) هم بازبینی می‌شود.</td>
+        <td>همه‌جا</td>
+      </tr>
+      <tr>
+        <td><b>hreflang</b><br><code>hreflang</code></td>
+        <td>کدهای زبان و کشور، <code>x-default</code>، ارجاع به خود، تناقض‌ها و وجود تگ برگشتی در هر نسخهٔ زبانی.</td>
+        <td>همه‌جا</td>
+      </tr>
+      <tr>
+        <td><b>کلیدهای افشاشده</b><br><code>secrets</code></td>
+        <td>۵۱ نوع کلید API، توکن، کلید خصوصی و رمز پایگاه داده در صفحه، اسکریپت‌ها و source map عمومی؛ همچنین فایل‌های لو‌رفته مثل <code>.env</code> و <code>.git</code>.</td>
+        <td>همه‌جا</td>
+      </tr>
+      <tr>
+        <td><b>لایت‌هاوس</b><br>performance / accessibility</td>
+        <td>چهار امتیاز ۰ تا ۱۰۰ روی پروفایل موبایل یا دسکتاپ، همراه با شاخص سرعت.</td>
+        <td>اپ دسکتاپ</td>
+      </tr>
+      <tr>
+        <td><b>Core Web Vitals</b></td>
+        <td>LCP، FCP، CLS، TBT، TTFB، وزن صفحه، حجم جاوااسکریپت، خطاهای کنسول، درخواست‌های ناموفق.</td>
+        <td>اپ دسکتاپ</td>
+      </tr>
+      <tr>
+        <td><b>پوشش کد</b><br>coverage</td>
+        <td>جاوااسکریپت و CSS بی‌استفاده، به تفکیک فایل (مثل تب Coverage در ابزار توسعه‌دهندهٔ کروم).</td>
+        <td>اپ دسکتاپ</td>
+      </tr>
+      <tr>
+        <td><b>آیفون و آی‌پد</b><br>mobile</td>
+        <td>شبیه‌سازی Safari آی‌اُاس: اندازهٔ سطح لمس، زوم ناخواستهٔ فرم، safe area، ارتفاع <code>100vh</code>، آیکون صفحهٔ اصلی، Universal Links و تصویر دستگاه.</td>
+        <td>اپ دسکتاپ</td>
+      </tr>
+      <tr>
+        <td><b>نشتی حافظه</b><br>memory</td>
+        <td>پشتهٔ جاوااسکریپت، گره‌های DOM، شنونده‌های رویداد، تایمرها و گره‌های جدا‌شده در استفادهٔ تکراری، پشت یک تأییدیهٔ ایمنی.</td>
+        <td>اپ دسکتاپ</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="rules">
+  <h2>۶. قانون‌های پروژه و فایل تنظیمات</h2>
+  <p>
+    فایل تنظیمات یک ماژول جاوااسکریپت ساده است. با یک دستور می‌توانید نسخهٔ آمادهٔ پیشکان را بسازید و بعد
+    آن را برای پروژهٔ خودتان ویرایش کنید:
+  </p>
+  <pre><code>npx sightline init --preset pishkan --out ./sightline.config.mjs</code></pre>
+  <p>یا بدون ساخت فایل، مستقیماً از قانون آماده استفاده کنید:</p>
+  <pre><code>npx sightline audit http://localhost:3000 --config pishkan</code></pre>
+
+  <h3>ساختار کامل فایل</h3>
+  <pre><code>// sightline.config.mjs
+export default {
+  project: { name: 'Pishkan', description: 'Public site rules' },
+  baseUrl: 'http://localhost:3000',
+
+  crawl: {
+    maxPages: 25,        // صفحه‌هایی که خزش می‌شوند
+    maxLinks: 150,       // لینک‌هایی که وضعیتشان بررسی می‌شود
+    concurrency: 6,      // درخواست‌های موازی
+    timeoutMs: 15000,    // مهلت هر درخواست
+  },
+
+  modules: ['seo', 'rules', 'links', 'website', 'security'],
+
+  schema: {                       // برای همهٔ صفحه‌های ایندکس‌شدنی
+    requiredTypes: [],            // نبودنش خطا
+    recommendedTypes: ['BreadcrumbList'],   // نبودنش هشدار
+  },
+
+  pages: [
+    {
+      url: '/download',                       // یا الگو مثل '/services/*'
+      indexable: true,
+      requiredSchemaTypes: ['SoftwareApplication', 'FAQPage', 'BreadcrumbList', 'WebPage'],
+      forbiddenSchemaTypes: [],
+      recommendedSchemaTypes: [],
+      titleMustContain: ['Pishkan'],
+      descriptionMustContain: [],
+      missingSchemaSeverity: 'fail',           // 'warn' سطح را پایین می‌آورد
+      skip: false,
+    },
+    { url: '/login', indexable: true, requiredSchemaTypes: ['WebPage'] },
+    { url: '/panel', indexable: false },       // باید noindex باشد
+  ],
+
+  sitemap: {
+    url: '/sitemap.xml',
+    required: true,
+    mustInclude: ['/', '/services', '/blog', '/login', '/register'],
+    mustNotInclude: ['/admin', '/staff', '/app', '/panel', '/verify-email'],
+    mustIncludeSeverity: 'fail',
+    mustNotIncludeSeverity: 'fail',
+    requireAbsoluteUrls: true,
+
+    discover: {                    // صفحه‌های پویا از نقشهٔ سایت کشف می‌شوند
+      excludePatterns: ['/blog/tag/*'],
+      groups: [
+        { includePatterns: ['/services/*'], maxUrls: 200,
+          rule: { indexable: true,
+                  requiredSchemaTypes: ['Service', 'WebPage', 'BreadcrumbList'],
+                  recommendedSchemaTypes: ['FAQPage', 'HowTo'] } },
+        { includePatterns: ['/blog/*'], maxUrls: 200,
+          rule: { indexable: true,
+                  requiredSchemaTypes: ['BlogPosting', 'WebPage', 'BreadcrumbList'] } },
+      ],
+    },
+  },
+
+  robots: {
+    url: '/robots.txt',
+    required: true,
+    mustIncludeDisallow: ['/api/', '/admin/', '/staff/', '/panel'],
+    mustNotIncludeDisallow: ['/login', '/register'],
+    mustIncludeSitemap: true,
+    mustIncludeDisallowSeverity: 'fail',
+    mustNotIncludeDisallowSeverity: 'fail',
+  },
+
+  failOn: 'fail',
+  output: {
+    html: './seo-report/index.html',
+    json: './seo-report/report.json',
+    markdown: './seo-report/report.md',
+  },
+};</code></pre>
+
+  <h3>الگوها</h3>
+  <p>
+    ستاره <code>*</code> یعنی یک یا چند بخش از مسیر. پس <code>/services/*</code> با <code>/services/audit</code>
+    می‌خواند ولی با خود <code>/services</code> نه. مسیر بدون ستاره دقیقاً برابر باید باشد (اسلش پایانی نادیده
+    گرفته می‌شود)، بنابراین <code>/admin</code> با <code>/administrator</code> یکی نیست.
+  </p>
+
+  <h3>هر قاعده چه زمانی خطا می‌دهد</h3>
+  <table>
+    <thead><tr><th>قاعده</th><th>خطا وقتی</th></tr></thead>
+    <tbody>
+      <tr><td><code>indexable: true</code></td><td>صفحه noindex بفرستد (متا یا هدر)، یا robots.txt مسیرش را مسدود کند، یا باز نشود</td></tr>
+      <tr><td><code>indexable: false</code></td><td>صفحه noindex نفرستد (مسدودبودن در robots به‌تنهایی فقط هشدار است)</td></tr>
+      <tr><td><code>requiredSchemaTypes</code></td><td>نوع خواسته‌شده در JSON-LD صفحه نباشد (زیرنوع حساب می‌شود: <code>CollectionPage</code> برای <code>WebPage</code>)</td></tr>
+      <tr><td><code>forbiddenSchemaTypes</code></td><td>نوع ممنوع در صفحه باشد</td></tr>
+      <tr><td><code>titleMustContain</code> / <code>descriptionMustContain</code></td><td>رشتهٔ خواسته‌شده در عنوان یا توضیحات متا نباشد</td></tr>
+      <tr><td><code>sitemap.mustInclude</code></td><td>مسیر خواسته‌شده در نقشهٔ سایت نباشد</td></tr>
+      <tr><td><code>sitemap.mustNotInclude</code></td><td>نشانی خصوصی در نقشهٔ سایت باشد (نشانی‌های حساس مثل توکن هم خودکار شناسایی می‌شوند)</td></tr>
+      <tr><td><code>robots.mustIncludeDisallow</code></td><td>هیچ خط Disallow آن مسیر را نپوشاند</td></tr>
+      <tr><td><code>robots.mustNotIncludeDisallow</code></td><td>خط Disallow صفحه‌ای عمومی مثل <code>/login</code> را مسدود کند</td></tr>
+      <tr><td><code>robots.mustIncludeSitemap</code></td><td>خط <code>Sitemap:</code> در robots.txt نباشد</td></tr>
+    </tbody>
+  </table>
+
+  <h3>استفادهٔ برنامه‌نویسی</h3>
+  <pre><code>import { runAudit } from '@pishkan/seo-guard';
+
+const report = await runAudit(
+  { url: 'http://localhost:3000', config: './sightline.config.mjs' },
+  null,
+);
+
+console.log(report.configCheck);   // { ok, fails, warns, failOn, categories }
+console.log(report.categories.rules.checks.filter((c) =&gt; c.status === 'fail'));</code></pre>
+</section>
+
+<section id="preset">
+  <h2>۷. قانون‌های آمادهٔ پیشکان</h2>
+  <p>
+    پیشکان یک مخزن چندبخشی است: رابط کاربری با React و Vite، و بخش API با Express که متا، canonical،
+    Open Graph، robots، JSON-LD و نقشهٔ سایت پویا را می‌سازد. قانون آماده دقیقاً همان قواعد پروژه را رمز
+    می‌کند:
+  </p>
+
+  <h3>صفحه‌های عمومی — باید در گوگل دیده شوند</h3>
+  <table>
+    <thead><tr><th>مسیر</th><th>دادهٔ ساختاریافتهٔ لازم</th><th>پیشنهادی</th></tr></thead>
+    <tbody>
+      <tr><td><code>/</code></td><td>Organization، WebSite، WebPage</td><td>BreadcrumbList</td></tr>
+      <tr><td><code>/services</code></td><td>CollectionPage</td><td>ItemList، BreadcrumbList</td></tr>
+      <tr><td><code>/blog</code></td><td>CollectionPage</td><td>ItemList، BreadcrumbList</td></tr>
+      <tr><td><code>/assistant</code></td><td>WebPage</td><td>SoftwareApplication</td></tr>
+      <tr><td><code>/download</code></td><td>SoftwareApplication، FAQPage، BreadcrumbList، WebPage</td><td>—</td></tr>
+      <tr><td><code>/login</code></td><td>WebPage</td><td>—</td></tr>
+      <tr><td><code>/register</code></td><td>WebPage</td><td>—</td></tr>
+      <tr><td><code>/legal</code></td><td>WebPage</td><td>—</td></tr>
+    </tbody>
+  </table>
+
+  <h3>صفحه‌های خصوصی — باید noindex باشند</h3>
+  <p>
+    <code>/login-admin</code>، <code>/panel</code>، <code>/reset-password</code>، <code>/verify-email</code>
+    و همچنین بخش‌های <code>/admin/*</code>، <code>/staff/*</code>، <code>/app/*</code> و <code>/invite/*</code>.
+  </p>
+
+  <h3>قواعد robots.txt</h3>
+  <div class="grid">
+    <div class="box">
+      <b>باید مسدود شود</b>
+      <span><code>/api/</code>، <code>/app/</code>، <code>/admin/</code>، <code>/staff/</code>، <code>/login-admin</code>، <code>/reset-password</code>، <code>/verify-email</code>، <code>/invite/</code>، <code>/panel</code></span>
+    </div>
+    <div class="box">
+      <b>هرگز نباید مسدود شود</b>
+      <span><code>/login</code> و <code>/register</code> — این دو نقطهٔ ورود کاربر هستند و باید در گوگل دیده شوند.</span>
+    </div>
+    <div class="box">
+      <b>سایر شرط‌ها</b>
+      <span>خط <code>Sitemap:</code> باید وجود داشته باشد و <code>robots.txt</code> باید واقعاً سرو شود.</span>
+    </div>
+  </div>
+
+  <h3>قواعد نقشهٔ سایت</h3>
+  <ul>
+    <li>باید شامل <code>/</code>، <code>/services</code>، <code>/blog</code>، <code>/assistant</code>، <code>/download</code>، <code>/login</code>، <code>/register</code>، <code>/legal</code> باشد.</li>
+    <li>نباید نشانی‌های خصوصی داشته باشد: <code>/admin</code>، <code>/staff</code>، <code>/app</code>، <code>/login-admin</code>، <code>/panel</code>، <code>/invite</code>، <code>/reset-password</code>، <code>/verify-email</code>.</li>
+    <li>همهٔ نشانی‌ها باید کامل و مطلق باشند (<code>https://…</code>).</li>
+    <li>صفحه‌های پویا (سرویس‌ها و نوشته‌های وبلاگ) از خود نقشهٔ سایت کشف می‌شوند و یک قاعده برای هر گروه اعمال می‌شود: هر <code>/services/:slug</code> باید <code>Service</code>، <code>WebPage</code> و <code>BreadcrumbList</code> داشته باشد؛ هر <code>/blog/:slug</code> باید <code>BlogPosting</code>، <code>WebPage</code> و <code>BreadcrumbList</code> داشته باشد. صفحه‌های برچسب و دسته و صفحه‌بندی از این بررسی کنار گذاشته می‌شوند.</li>
+  </ul>
+</section>
+
+<section id="schema">
+  <h2>۸. اعتبارسنجی داده‌های ساختاریافته</h2>
+  <p>هر بررسی قانون پروژه از همان اعتبارسنج JSON-LD استفاده می‌کند و هرگز آن را دور نمی‌زند:</p>
+  <ul>
+    <li>بلوکی که تجزیه نشود <b>خطا</b> است؛ شمارهٔ بلوک و نمونهٔ متن خراب گزارش می‌شود.</li>
+    <li>همهٔ بلوک‌ها پیمایش می‌شوند، از جمله آرایه‌ها و <code>@graph</code>.</li>
+    <li>زیرنوع‌ها پذیرفته می‌شوند: <code>CollectionPage</code> شرط <code>WebPage</code> را برآورده می‌کند.</li>
+  </ul>
+  <h3>فیلدهای اجباری هر نوع</h3>
+  <table>
+    <thead><tr><th>نوع</th><th>فیلدهای لازم</th></tr></thead>
+    <tbody>
+      <tr><td><code>Organization</code></td><td>name، url</td></tr>
+      <tr><td><code>WebSite</code></td><td>name، url</td></tr>
+      <tr><td><code>WebPage</code></td><td>name یا url</td></tr>
+      <tr><td><code>BreadcrumbList</code> / <code>ItemList</code></td><td><code>itemListElement</code> غیرخالی؛ هر آیتم با position، name، item</td></tr>
+      <tr><td><code>Service</code></td><td>name، description</td></tr>
+      <tr><td><code>FAQPage</code></td><td><code>mainEntity</code>؛ هر Question با name و <code>acceptedAnswer.text</code></td></tr>
+      <tr><td><code>HowTo</code></td><td>name، step</td></tr>
+      <tr><td><code>Article</code> / <code>BlogPosting</code></td><td>headline و یکی از datePublished یا dateModified</td></tr>
+      <tr><td><code>SoftwareApplication</code></td><td>name، operatingSystem، applicationCategory</td></tr>
+      <tr><td><code>CollectionPage</code></td><td>name</td></tr>
+    </tbody>
+  </table>
+  <p>
+    فیلدهای پیشنهادی مثل <code>logo</code>، <code>image</code>، <code>author</code>، <code>offers</code> و
+    <code>provider</code> اگر نباشند فقط <b>هشدار</b> می‌دهند، نه خطا.
+  </p>
+</section>
+
+<section id="reports">
+  <h2>۹. گزارش‌ها و خروجی‌ها</h2>
+  <p>برای هر بررسی می‌توانید چهار نوع خروجی بگیرید:</p>
+  <table>
+    <thead><tr><th>خروجی</th><th>فرمت</th><th>کاربرد</th></tr></thead>
+    <tbody>
+      <tr><td>گزارش HTML</td><td>یک فایل مستقل با استایل و بدون نیاز به اینترنت</td><td>ارسال به مشتری، آرشیو، باز کردن در مرورگر</td></tr>
+      <tr><td>خلاصهٔ Markdown</td><td>متن ساده</td><td>کامنت خودکار در درخواست ادغام، مستندسازی</td></tr>
+      <tr><td>گزارش JSON</td><td>ساختار کامل داده</td><td>اتصال به داشبورد، تحلیل، ذخیرهٔ سابقه</td></tr>
+      <tr><td>نقشهٔ آزمون</td><td>CSV برای اکسل، MD یا <code>.spec.ts</code> برای Playwright</td><td>آزمون دستی روز راه‌اندازی</td></tr>
+    </tbody>
+  </table>
+
+  <h3>گزارش فارسی</h3>
+  <p>
+    همان گزارش HTML با یک گزینه به فارسی ساخته می‌شود: کل سند راست‌به‌چپ می‌شود، جلد گزارش فارسی است و
+    یک بخش «خلاصهٔ فارسی» در بالای گزارش اضافه می‌شود. برای هر یافته، توضیح فارسی هم کنار متن فنی انگلیسی
+    می‌آید. خطوط فنی — مثل مسیرها، نام هدرها و مقدارهای واقعی — عمداً انگلیسی می‌مانند، چون باید
+    دست‌نخورده کپی شوند.
+  </p>
+  <div class="note">
+    در محیط گرافیکی، انتخاب زبان فارسی این کار را خودکار انجام می‌دهد؛ دکمهٔ «گزارش HTML» همان‌وقت گزارش
+    فارسی می‌سازد.
+  </div>
+
+  <h3>ساختار هر یافته</h3>
+  <ul>
+    <li><b>وضعیت:</b> سالم، هشدار، خطا یا اطلاع</li>
+    <li><b>عنوان:</b> چه چیزی بررسی شد</li>
+    <li><b>وضعیت فعلی:</b> مقداری که همین حالا روی سایت هست</li>
+    <li><b>چرا مهم است:</b> اثری که این مورد روی دیده‌شدن یا امنیت دارد</li>
+    <li><b>روش اصلاح:</b> کار مشخصی که باید انجام شود</li>
+  </ul>
+</section>
+
+<section id="scoring">
+  <h2>۱۰. شیوهٔ امتیازدهی</h2>
+  <ul>
+    <li>هر بررسی یک مقدار می‌گیرد: سالم = ۱، هشدار = ۰٫۵، خطا = ۰ و «اطلاع» امتیاز ندارد.</li>
+    <li>امتیاز هر دسته، میانگین وزنی بررسی‌های همان دسته ضربدر ۱۰۰ است. بررسی‌های مهم‌تر وزن بیشتری دارند (مثلاً «ایندکس‌شدن» وزن ۳ و «کارت توییتر» وزن ۰٫۵).</li>
+    <li>امتیاز کلی، میانگین وزنی دسته‌ها است: لایت‌هاوس ۳، سئو ۳، سلامت سایت ۲٫۵، کارایی ۲٫۵، لینک‌ها ۲، موبایل ۲، کلادفلر ۱٫۵، حافظه ۱٫۵، پوشش کد ۱، hreflang ۱.</li>
+    <li>رنگ‌ها مثل لایت‌هاوس‌اند: ۹۰ تا ۱۰۰ خوب، ۵۰ تا ۸۹ نیازمند بهبود، ۰ تا ۴۹ ضعیف. عدد همیشه کنار رنگ نوشته می‌شود، پس رنگ هرگز تنها نشانه نیست.</li>
+  </ul>
+  <div class="tip">
+    امتیاز کلی سئو فقط جنبهٔ راهنما دارد. تنها دستهٔ «قانون‌های پروژه» است که کد خروج را تعیین می‌کند؛
+    بنابراین یک هشدار بی‌ربط در بخش دیگری از سایت، کار خط تولید را متوقف نمی‌کند.
+  </div>
+  <h3>وزن شاخص‌های کارایی</h3>
+  <table>
+    <thead><tr><th>شاخص</th><th>وزن</th><th>موبایل (میانه)</th><th>دسکتاپ (میانه)</th></tr></thead>
+    <tbody>
+      <tr><td>First Contentful Paint</td><td>۱۰٪</td><td>۳٫۰ ثانیه</td><td>۱٫۶ ثانیه</td></tr>
+      <tr><td>Speed Index</td><td>۱۰٪</td><td>۵٫۸ ثانیه</td><td>۲٫۳ ثانیه</td></tr>
+      <tr><td>Largest Contentful Paint</td><td>۲۵٪</td><td>۴٫۰ ثانیه</td><td>۲٫۴ ثانیه</td></tr>
+      <tr><td>Total Blocking Time</td><td>۳۰٪</td><td>۶۰۰ میلی‌ثانیه</td><td>۳۵۰ میلی‌ثانیه</td></tr>
+      <tr><td>Cumulative Layout Shift</td><td>۲۵٪</td><td>۰٫۲۵</td><td>۰٫۲۵</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="exit">
+  <h2>۱۱. کد خروج و کاربرد در CI</h2>
+  <table>
+    <thead><tr><th>وضعیت</th><th>کد خروج</th></tr></thead>
+    <tbody>
+      <tr><td>همهٔ قاعده‌ها رعایت شده</td><td>۰</td></tr>
+      <tr><td>یک قاعده رد شده و <code>failOn: "fail"</code> (پیش‌فرض)</td><td>۱</td></tr>
+      <tr><td>هر هشداری با <code>failOn: "warn"</code></td><td>۱</td></tr>
+      <tr><td><code>failOn: "never"</code></td><td>۰ (فقط گزارش)</td></tr>
+      <tr><td>فایل تنظیمات نامعتبر یا سایت اصلاً در دسترس نباشد</td><td>۲</td></tr>
+    </tbody>
+  </table>
+  <p>نمونهٔ یک گام در خط تولید (GitHub Actions):</p>
+  <pre><code>- name: SEO rules
+  run: npx sightline audit http://localhost:3000 --config pishkan --fail-on fail</code></pre>
+  <p>
+    برای جلوگیری از افت کیفیت عمومی هم می‌توانید آستانه بگذارید:
+    <code>--fail-under 85</code>.
+  </p>
+</section>
+
+<section id="gui">
+  <h2>۱۲. محیط گرافیکی دوزبانه</h2>
+  <p>
+    دستور <code>sightline ui</code> یک سرور کوچک روی رایانهٔ خودتان بالا می‌آورد و صفحه را در مرورگر باز
+    می‌کند. هیچ داده‌ای به بیرون فرستاده نمی‌شود و صفحه کاملاً مستقل است؛ حتی فونت و آیکون از اینترنت
+    گرفته نمی‌شود.
+  </p>
+  <pre><code>sightline ui                     # پیش‌فرض: پورت ۴۳۱۹، فقط روی همین دستگاه
+sightline ui --port 5000         # پورت دیگر
+sightline ui --host 0.0.0.0      # دسترسی از شبکهٔ محلی
+sightline ui --no-open           # بدون باز کردن خودکار مرورگر</code></pre>
+
+  <h3>دوزبانه بودن</h3>
+  <p>
+    زبان پیش‌فرض انگلیسی است و با یک دکمه در بالای صفحه به فارسی تغییر می‌کند: کل صفحه راست‌به‌چپ می‌شود،
+    همهٔ متن‌ها، دکمه‌ها و برچسب‌ها فارسی می‌شوند و برای هر یافتهٔ گزارش یک توضیح فارسی اضافه می‌شود.
+    انتخاب زبان در همان مرورگر ذخیره می‌شود و دفعهٔ بعد هم فارسی می‌ماند.
+  </p>
+  <div class="warnbox">
+    خروجی خط فرمان همیشه و در همهٔ حالت‌ها انگلیسی است. هیچ متن فارسی‌ای در ترمینال نوشته نمی‌شود؛
+    فارسی فقط در همین صفحهٔ گرافیکی و در سند حاضر دیده می‌شود.
+  </div>
+
+  <h3>چه کارهایی می‌توان کرد</h3>
+  <ul>
+    <li>نوشتن آدرس سایت و انتخاب ماژول‌ها با تیک</li>
+    <li>تعیین تعداد صفحه و لینک، و دادن مسیر فایل تنظیمات یا استفاده از قانون آماده</li>
+    <li>دیدن نوار پیشرفت زنده در حین بررسی و امکان لغو آن</li>
+    <li>دیدن کارت «قانون‌های پیشکان» پیش از اجرا، تا معلوم باشد چه چیزی سنجیده می‌شود</li>
+    <li>خواندن گزارش: امتیاز کلی، امتیاز هر دسته، فهرست یافته‌ها، فیلتر «همه / مشکل‌ها / سالم» و کلیک روی هر دسته برای دیدن فقط همان</li>
+    <li>گرفتن خروجی HTML (به زبان فعلی صفحه)، JSON و Markdown</li>
+  </ul>
+  <p>
+    ظاهر صفحه با حالت روشن و تاریک سیستم هماهنگ می‌شود، روی موبایل هم درست چیده می‌شود و
+    برچسب‌های دسترس‌پذیری برای صفحه‌خوان دارد.
+  </p>
+</section>
+
+<section id="api">
+  <h2>۱۳. سرور محلی و رابط برنامه‌نویسی</h2>
+  <p>همان سروری که رابط گرافیکی را سرو می‌کند، چند نشانی ساده هم دارد:</p>
+  <table>
+    <thead><tr><th>نشانی</th><th>روش</th><th>کار</th></tr></thead>
+    <tbody>
+      <tr><td><code>/</code></td><td>GET</td><td>صفحهٔ اصلی رابط گرافیکی</td></tr>
+      <tr><td><code>/healthz</code></td><td>GET</td><td>بررسی سلامت و نسخه</td></tr>
+      <tr><td><code>/api/audit</code></td><td>POST</td><td>اجرای بررسی؛ پاسخ خط‌به‌خط (NDJSON) با پیشرفت زنده و در پایان گزارش کامل</td></tr>
+      <tr><td><code>/api/report.html</code></td><td>POST</td><td>ساخت گزارش HTML دانلودی به زبان خواسته‌شده</td></tr>
+      <tr><td><code>/api/report.md</code></td><td>POST</td><td>ساخت خلاصهٔ Markdown</td></tr>
+    </tbody>
+  </table>
+  <h3>نمونهٔ درخواست</h3>
+  <pre><code>curl -s -X POST http://localhost:4319/api/audit \
+  -H 'content-type: application/json' \
+  -d '{"url":"http://localhost:3000","modules":["rules","seo","links"],"maxPages":10,"config":"preset"}'</code></pre>
+  <p>پاسخ چند خط JSON است؛ هر خط یک رخداد:</p>
+  <pre><code>{"type":"progress","step":"Crawling pages","pct":40}
+{"type":"report","report":{ /* گزارش کامل */ }}</code></pre>
+  <p>
+    اگر <code>config</code> خالی باشد از قانون آمادهٔ پیشکان استفاده می‌شود، اگر مقدار
+    <code>"preset"</code> باشد همان قانون آماده صریحاً خواسته شده و در غیر این صورت مقدار، مسیر یک فایل
+    تنظیمات است.
+  </p>
+</section>
+
+<section id="secrets">
+  <h2>۱۴. اسکنر کلیدهای افشاشده</h2>
+  <p>
+    این بخش جدا از بررسی سئو کار می‌کند و می‌تواند یک آدرس، یک پوشه یا یک مخزن گیت را بگردد:
+  </p>
+  <pre><code>sightline secrets https://example.com
+sightline secrets ./apps/web
+sightline secrets . --no-history          # فقط فایل‌های فعلی، نه همهٔ کامیت‌ها
+sightline secrets . --json findings.json --fail-on-found</code></pre>
+  <ul>
+    <li>۵۱ نوع کلید و توکن شناخته‌شده، کلیدهای خصوصی و رمزهای پایگاه داده.</li>
+    <li>جست‌وجو در HTML صفحه، فایل‌های جاوااسکریپت و source map‌های عمومی.</li>
+    <li>بررسی فایل‌های لو‌رفته مثل <code>.env</code> و <code>.git</code>.</li>
+    <li>در حالت مخزن، همهٔ تاریخچهٔ کامیت‌ها بررسی می‌شود تا کلیدی که بعداً حذف شده هم پیدا شود.</li>
+    <li>در خروجی، مقدار کلیدها پوشانده می‌شود.</li>
+  </ul>
+  <div class="warnbox">
+    گزینهٔ <code>--verify</code> از سرویس‌دهنده می‌پرسد آیا کلید پیدا‌شده هنوز کار می‌کند. این کار فقط
+    برای سایت یا کد خودتان مجاز است و به <code>--i-own-this</code> نیاز دارد. بدون آن، ابزار هیچ درخواستی
+    به سرویس بیرونی نمی‌فرستد.
+  </div>
+</section>
+
+<section id="unused">
+  <h2>۱۵. یافتن کد و فایل بی‌استفاده</h2>
+  <pre><code>sightline unused ./apps/web
+sightline unused . --json unused.json --ignore "*.stories.tsx" --fail-on-found</code></pre>
+  <p>
+    فایل‌ها و بخش‌هایی از کد را پیدا می‌کند که هیچ‌جا استفاده نشده‌اند و می‌توانند حذف شوند. گزینهٔ
+    <code>--skip-exported</code> موارد صادرشده برای استفادهٔ بیرونی را نادیده می‌گیرد.
+  </p>
+</section>
+
+<section id="mcp">
+  <h2>۱۶. اتصال به برنامه‌های هوش مصنوعی</h2>
+  <p>
+    دیده‌بان یک سرویس MCP هم دارد؛ یعنی می‌توانید از داخل برنامه‌هایی مثل Claude Desktop یا Cursor بگویید
+    «سایت را بررسی کن و بگو کدام قاعده رد شده» و ابزار همان گزارش ساختاریافته را برمی‌گرداند.
+  </p>
+  <pre><code>{
+  "mcpServers": {
+    "sightline": { "command": "npx", "args": ["-y", "github:khajavy8056/Sightline", "mcp"] }
+  }
+}</code></pre>
+</section>
+
+<section id="privacy">
+  <h2>۱۷. حریم خصوصی و امنیت</h2>
+  <ul>
+    <li>همه‌چیز روی دستگاه خودتان اجرا می‌شود؛ نه سرور واسطی در کار است و نه حسابی لازم است.</li>
+    <li>صفحهٔ رابط گرافیکی هیچ فایل خارجی (فونت، آیکون، اسکریپت) بارگذاری نمی‌کند و آفلاین کار می‌کند.</li>
+    <li>سرور محلی به‌طور پیش‌فرض فقط روی <code>127.0.0.1</code> گوش می‌دهد؛ باز کردن آن روی شبکه انتخابی است.</li>
+    <li>در اسکنر کلیدها، مقدارها در گزارش پوشانده می‌شوند و بررسی فعال کلید فقط با اجازهٔ صریح انجام می‌شود.</li>
+    <li>توکن کلادفلر اگر داده شود فقط‌خواندنی استفاده می‌شود و هیچ تنظیمی را تغییر نمی‌دهد.</li>
+  </ul>
+</section>
+
+<section id="structure">
+  <h2>۱۸. ساختار پروژه</h2>
+  <table>
+    <thead><tr><th>مسیر</th><th>محتوا</th></tr></thead>
+    <tbody>
+      <tr><td><code>src/engine/</code></td><td>موتور بررسی: سئو، لینک‌ها، سلامت سایت، امنیت، hreflang، قانون‌های پروژه، اعتبارسنجی JSON-LD و ساخت گزارش‌ها</td></tr>
+      <tr><td><code>src/engine/config.ts</code> و <code>config-load.ts</code></td><td>خواندن و اعتبارسنجی فایل تنظیمات</td></tr>
+      <tr><td><code>src/engine/rules.ts</code></td><td>اجرای قاعده‌های پروژه و ساخت یافته‌ها</td></tr>
+      <tr><td><code>src/engine/schema.ts</code></td><td>اعتبارسنج JSON-LD</td></tr>
+      <tr><td><code>src/engine/report-html.ts</code></td><td>ساخت گزارش HTML، از جمله نسخهٔ فارسی</td></tr>
+      <tr><td><code>src/webui/</code></td><td>رابط گرافیکی: صفحه، اسکریپت، استایل، متن‌های دو زبان و سرور محلی</td></tr>
+      <tr><td><code>src/cli/</code></td><td>خط فرمان و همهٔ دستورها</td></tr>
+      <tr><td><code>presets/pishkan.mjs</code></td><td>قانون آمادهٔ پیشکان</td></tr>
+      <tr><td><code>renderer/</code> و <code>electron/</code></td><td>اپ دسکتاپ</td></tr>
+      <tr><td><code>test/</code></td><td>۱۱۸ آزمون خودکار</td></tr>
+      <tr><td><code>CONFIG.md</code></td><td>مرجع کامل فایل تنظیمات</td></tr>
+    </tbody>
+  </table>
+  <p>
+    ساخت پروژه با <code>npm run build</code> انجام می‌شود و آزمون‌ها با <code>npm test</code> اجرا می‌شوند؛
+    هر ۱۱۸ آزمون باید سبز باشند.
+  </p>
+</section>
+
+<section id="faq">
+  <h2>۱۹. پرسش‌های کوتاه</h2>
+  <h4>بدون گفتن آدرس، چه چیزی بررسی می‌شود؟</h4>
+  <p>اگر آدرس ندهید، ابزار از <code>baseUrl</code> فایل تنظیمات استفاده می‌کند.</p>
+  <h4>چرا امتیاز سئو خوب است ولی خط تولید شکست می‌خورد؟</h4>
+  <p>چون یک قاعدهٔ پروژه رد شده است؛ مثلاً صفحهٔ خصوصی noindex نبوده. امتیاز کلی راهنماست، قاعدهٔ پروژه قطعی.</p>
+  <h4>آیا برای بررسی فارسی باید کار خاصی کرد؟</h4>
+  <p>نه. در رابط گرافیکی زبان را فارسی کنید و دکمهٔ گزارش HTML را بزنید؛ گزارش فارسی ساخته می‌شود.</p>
+  <h4>صفحهٔ خصوصی را در robots.txt مسدود کنم یا noindex بفرستم؟</h4>
+  <p>هر دو. مسدودنکردن در robots خطاست و noindex نفرستادن هم خطاست؛ قاعدهٔ پیشکان هر دو را می‌خواهد.</p>
+  <h4>چرا لایت‌هاوس در خط فرمان نیست؟</h4>
+  <p>چون به موتور مرورگر نیاز دارد. همین بررسی‌ها در اپ دسکتاپ اجرا می‌شوند و نتیجه در همان گزارش می‌آید.</p>
+  <h4>می‌توانم قاعده‌ها را برای پروژهٔ دیگری بنویسم؟</h4>
+  <p>بله. یک فایل <code>sightline.config.mjs</code> بسازید و صفحه‌ها، robots و نقشهٔ سایت خودتان را در آن بنویسید.</p>
+</section>
+
+<footer>
+  دیده‌بان نسخهٔ ۱.۲.۰ — بستهٔ <code>@pishkan/seo-guard</code> · گزارش فارسی برای محیط گرافیکی و همین سند
+</footer>
+
+</div>
+</body>
+</html>
