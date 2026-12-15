@@ -16,7 +16,7 @@ A free, open-source **website audit tool** that runs an SEO audit, Lighthouse-st
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Web-lightgrey)
 ![MCP](https://img.shields.io/badge/MCP-server-6e56cf)
 
-[Download](#-download) · [Features](#-what-sightline-checks) · [Architecture](#-system-architecture) · [MCP](#-ai-apps-mcp-server) · [CLI](#-command-line-interface) · [Discussions](https://github.com/Zubair-hussain/Sightline/discussions)
+[Download](#-download) · [Features](#-what-sightline-checks) · [Architecture](#-system-architecture) · [MCP](#-ai-apps-mcp-server) · [AI](#-ai-analysis) · [CLI](#-command-line-interface) · [Discussions](https://github.com/Zubair-hussain/Sightline/discussions)
 
 [Open Sightline online](https://sightaud.com) · [Start a website audit](https://sightaud.com/app)
 
@@ -56,19 +56,20 @@ See [`video/CREDITS.md`](video/CREDITS.md) for media credits.
 12. [Memory-leak test and safety](#-memory-leak-test-and-safety)
 13. [Exposed-secrets scanner](#-exposed-secrets-scanner)
 14. [AI apps (MCP server)](#-ai-apps-mcp-server)
-15. [Command-line interface](#-command-line-interface)
-16. [Use in Pishkan](#-use-in-pishkan)
-17. [Web version and HTTP API](#-web-version-and-http-api)
-18. [Security and privacy model](#-security-and-privacy-model)
-19. [Deployment](#-deployment)
-20. [Configuration reference](#-configuration-reference)
-21. [Project structure](#-project-structure)
-22. [Tech stack](#-tech-stack)
-23. [How Sightline compares](#-how-sightline-compares)
-24. [FAQ](#-faq)
-25. [Roadmap](#-roadmap)
-26. [Contributing](#-contributing)
-27. [License](#license)
+15. [AI analysis](#-ai-analysis)
+16. [Command-line interface](#-command-line-interface)
+17. [Use in Pishkan](#-use-in-pishkan)
+18. [Web version and HTTP API](#-web-version-and-http-api)
+19. [Security and privacy model](#-security-and-privacy-model)
+20. [Deployment](#-deployment)
+21. [Configuration reference](#-configuration-reference)
+22. [Project structure](#-project-structure)
+23. [Tech stack](#-tech-stack)
+24. [How Sightline compares](#-how-sightline-compares)
+25. [FAQ](#-faq)
+26. [Roadmap](#-roadmap)
+27. [Contributing](#-contributing)
+28. [License](#license)
 
 ---
 
@@ -135,6 +136,13 @@ cd Sightline
 npm install
 npm start          # desktop app
 npm run web        # website + web app (Next.js) on http://localhost:3000
+```
+
+**Graphical app** — audit, charts and AI analysis in the browser, English + Persian:
+
+```bash
+npm run build
+node out/cli/sightline.js ui       # http://localhost:4319
 ```
 
 **Command line**
@@ -305,9 +313,16 @@ Exports: **PDF**, **HTML** and **JSON**. By default reports are styled like the 
 2. a summary with every category score and **"Fix these first"**,
 3. desktop and iPhone screenshots (plus a live iframe preview in HTML when the site allows framing),
 4. every category with its findings, Lighthouse gauges, coverage table and memory chart,
-5. the launch-day test plan.
+5. a **charts section** — an inline SVG bar chart of every area's score, a status donut and a
+   stacked per-area breakdown, drawn inside the file itself (no JavaScript, no CDN, offline and
+   print-ready),
+6. the launch-day test plan.
 
 Switch to the neutral house style in **Settings → Report style**.
+
+Reports from the graphical app are available in **English or Persian (RTL)** with a Persian
+explanation for every finding; the whole system is documented in Persian in
+[docs/report-fa.html](docs/report-fa.html).
 
 ## ✅ Launch-day test plan
 
@@ -374,6 +389,7 @@ VS Code reads a different shape from `.vscode/mcp.json`: use `"servers"` instead
 | Tool | What it does |
 |---|---|
 | `audit_website` | Full audit with selectable modules; returns a scored Markdown report |
+| `explain_report` | Explains the report in plain language (summary, what to fix first, quick wins, risks) and answers questions about it — free built-in analyser by default |
 | `generate_test_cases` | Launch-day test plan as Markdown, CSV or Playwright |
 | `check_lighthouse` | Lighthouse-style scores (mobile or desktop) |
 | `check_seo` | SEO audit |
@@ -388,7 +404,44 @@ VS Code reads a different shape from `.vscode/mcp.json`: use `"servers"` instead
 | `check_mobile_ios` | iPhone/iPad Safari audit |
 | `check_memory_leaks` | Memory-leak test (requires `i_have_permission`) |
 
-Example prompts: *"Audit example.com and tell me what to fix first"*, *"Generate a launch-day test plan for example.com as CSV"*, *"Check example.com for memory leaks"*.
+Example prompts: *"Audit example.com and tell me what to fix first"*, *"Generate a launch-day test plan for example.com as CSV"*, *"Check example.com for memory leaks"*, *"Explain the report and tell me which private pages are exposed"*.
+
+## 🧠 AI analysis
+
+Every report can be explained in plain language: a summary, the three things to fix first, quick
+wins, the main risk — and answers to follow-up questions. **The default needs nothing: no key, no
+account, no internet.** The built-in analyser reads the report and writes the explanation inside
+this process, so it works offline and costs nothing.
+
+| provider | What it talks to | Cost |
+|---|---|---|
+| `local` (default) | the built-in analyser | free, offline |
+| `ollama` | a model on your own machine (`ollama serve`) | free, offline |
+| `openai` | `api.openai.com` | your account |
+| `custom` | any OpenAI-compatible endpoint: LM Studio, vLLM, Groq, free OpenRouter models | depends |
+
+```js
+// sightline.config.mjs
+ai: { provider: 'local' }                                 // default: free, offline
+ai: { provider: 'ollama', model: 'llama3.2' }             // a model on this computer
+ai: { provider: 'openai', model: 'gpt-4o-mini', apiKeyEnv: 'OPENAI_API_KEY' }
+ai: { provider: 'custom', baseUrl: 'http://127.0.0.1:1234/v1', model: 'llama-3.1-8b-instruct', apiKeyEnv: 'SIGHTLINE_AI_API_KEY' }
+```
+
+The API key is read from the environment **by name** — it is never written to a config file, a
+report or the browser. If a model is unreachable, has no key, or answers nothing, the built-in
+analyser answers instead and says why; an audit never fails because of the AI step.
+
+Where it shows up:
+
+| Surface | How |
+|---|---|
+| Graphical app (`sightline ui`) | the **AI analysis** card in the report, with a follow-up question box |
+| CLI | `--ai` (built-in), `--ai ollama`, `--ai openai`, `--ai custom --ai-base <url>` |
+| MCP / agents | the `explain_report` tool, with an optional `question` |
+
+`SIGHTLINE_AI_PROVIDER` · `SIGHTLINE_AI_MODEL` · `SIGHTLINE_AI_BASE_URL` · `SIGHTLINE_AI_KEY_ENV`
+configure the same without a config file. Every option: [CONFIG.md](CONFIG.md).
 
 ## ⌨️ Command-line interface
 
@@ -396,6 +449,7 @@ Example prompts: *"Audit example.com and tell me what to fix first"*, *"Generate
 sightline <url> [options]                         quick audit (unchanged)
 sightline audit [url] --config <file|preset>      audit with project rules
 sightline init --preset pishkan --out <file>      write a ready-made sightline.config.mjs
+sightline ui [--port <n>] [--host <addr>]         open the graphical app (English + Persian) in a browser
 sightline secrets <url | folder | repository | git-url> [--fail-on-found] [--json <file>] [--verify --i-own-this]
 
   --config <file>      Project rules: sightline.config.mjs/.js/.cjs/.json, or a preset name (pishkan)
@@ -410,6 +464,9 @@ sightline secrets <url | folder | repository | git-url> [--fail-on-found] [--jso
   --fail-under <n>     Exit with code 1 when the overall score is below n
   --verbose            Show passed checks and the current/why/fix detail for each finding
   --quiet              Only print the final result
+  --ai [provider]      Explain the report: local (default, free, offline), ollama, openai or custom
+  --model <name>       Model for --ai (default: the provider's own)
+  --ai-base <url>      Base URL for --ai custom
 
 sightline unused [folder]   Code that is written but never used (TypeScript, JavaScript, Rust, Java, CSS).
                             Writes sightline-unused.log. Guide: docs/unused-code/README.md
@@ -592,6 +649,7 @@ Desktop audits run entirely on your computer. The web version fetches the audite
 | `SIGHTLINE_API_ONLY` | `0` | Set `1` on API replicas to reject frontend routes and require the router secret |
 | `SIGHTLINE_ORIGIN_SECRET` | unset | Secret shared by all API replicas and the router's `ORIGIN_SECRET`; never expose in client code |
 | `CLOUDFLARE_API_TOKEN` | — | CLI/MCP: read-only token for zone-settings review |
+| `SIGHTLINE_AI_PROVIDER` · `SIGHTLINE_AI_MODEL` · `SIGHTLINE_AI_BASE_URL` · `SIGHTLINE_AI_KEY_ENV` | `local` | AI analysis provider (see [AI analysis](#-ai-analysis)); the key itself is never stored |
 
 Desktop settings (language, appearance, report style, crawl and link limits, Lighthouse device, iPhone/iPad, memory steps, allowed sites, Cloudflare token) are in the app's **Settings**.
 
@@ -600,7 +658,7 @@ Desktop settings (language, appearance, report style, crawl and link limits, Lig
 `sightline.config.mjs` (or `.js` / `.cjs` / `.json`) is the CLI/web equivalent of a settings file, for
 rules rather than preferences: `baseUrl`, `crawl` limits, `modules`, per-page `indexable` /
 `requiredSchemaTypes` / `titleMustContain`, `sitemap.mustInclude` / `mustNotInclude` and dynamic-route
-discovery, `robots.mustIncludeDisallow` / `mustNotIncludeDisallow`, `failOn` and `output`.
+discovery, `robots.mustIncludeDisallow` / `mustNotIncludeDisallow`, `failOn`, `output` and the optional `ai` analysis provider.
 Every field is documented in **[CONFIG.md](CONFIG.md)**.
 
 ```bash
@@ -664,6 +722,10 @@ Sightline is not a replacement for deep enterprise crawls of very large sites or
 ## ❓ FAQ
 
 **Is Sightline free?** Yes — MIT-licensed, no account. The public web version has a fair-use hourly limit.
+
+**Does the AI analysis cost money?** No — the default is a built-in analyser that runs offline with no key. Optionally point it at a free local Ollama model or your own OpenAI-compatible key ([AI analysis](#-ai-analysis)).
+
+**Is my API key stored anywhere?** No — only the name of the environment variable is configured; the key is read at call time and never written to a file, a report or the browser.
 
 **Do I need to code?** No. Type a website address and press Audit; every finding explains itself.
 

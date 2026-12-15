@@ -11,6 +11,23 @@
 
 ## 1.2.0 — Project rules, Pishkan preset and one-command setup
 
+- **Graphical app** (`sightline ui`): a local server with a bilingual English/Persian interface
+  (correct RTL, switchable mid-report), audit controls, the scored report, HTML/JSON/Markdown
+  exports and an AI analysis card.
+- **Charts in reports**: an inline SVG bar chart of every area's score, a status donut and a
+  stacked per-area breakdown — drawn inside the HTML file itself, no JavaScript and no CDN, so the
+  report opens offline and prints or converts to PDF as-is. The graphical app renders the same
+  charts live.
+- **AI analysis (optional plugin)**: plain-language summary, top three actions, quick wins and
+  risks, plus follow-up questions. The default provider is the built-in analyser — free, offline,
+  no key. Optional providers: Ollama, OpenAI and any OpenAI-compatible endpoint (LM Studio, Groq,
+  free OpenRouter models) through the `ai` config or the `SIGHTLINE_AI_*` environment variables.
+  Keys are read from an environment variable by name and never stored; if a model is unreachable
+  the built-in analyser answers instead. Surfaces: the app's AI card, `--ai` on the CLI and the
+  new `explain_report` MCP tool.
+- **Persian documentation**: docs/report-fa.html — the complete description of what the system
+  does, in Persian (RTL).
+
 - **Project config**: `sightline.config.mjs` (or `.js` / `.cjs` / `.json`) describes the site's own
   rules — which pages must stay indexable, which must stay private, what robots.txt and the sitemap
   must contain, and which JSON-LD each page needs. The whole config is validated field by field
