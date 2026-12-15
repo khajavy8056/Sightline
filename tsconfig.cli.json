@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.json",
+  "comment": "Build for the parts Pishkan needs (CLI, engine, MCP): no Electron, no desktop tooling. Used by scripts/prepare-install.mjs when Electron is not installed.",
+  "include": ["src/engine/**/*.ts", "src/cli/**/*.ts", "src/mcp/**/*.ts", "types/**/*.d.ts"],
+  "exclude": ["src/electron/**", "src/tools/**"]
+}

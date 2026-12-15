@@ -1,4 +1,7 @@
 node_modules/
+
+# Audit output written by `sightline audit` (HTML/JSON/Markdown reports)
+seo-report/
 out/
 out-test/
 renderer/dist/

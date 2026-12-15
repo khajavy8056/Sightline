@@ -9,10 +9,24 @@ export const IPADOS_UA =
 
 const STATUS_VALUE: Record<SL.Status, number | null> = { pass: 1, warn: 0.5, fail: 0, info: null };
 
-interface CheckExtra { weight?: number; fix?: string; items?: string[] }
+interface CheckExtra {
+  weight?: number;
+  fix?: string;
+  items?: string[];
+  /** what was found (page value) — shown as "Current" in reports */
+  current?: string;
+  /** why the finding matters — shown as "Why it matters" in reports */
+  why?: string;
+  /** the page or URL this check belongs to */
+  target?: string;
+}
 
 export function check(id: string, title: string, status: SL.Status, detail = '', extra: CheckExtra = {}): SL.Check {
-  return { id, title, status, detail, weight: extra.weight ?? 1, fix: extra.fix ?? '', items: extra.items ?? [] };
+  const out: SL.Check = { id, title, status, detail, weight: extra.weight ?? 1, fix: extra.fix ?? '', items: extra.items ?? [] };
+  if (extra.current) out.current = extra.current;
+  if (extra.why) out.why = extra.why;
+  if (extra.target) out.target = extra.target;
+  return out;
 }
 
 export function scoreChecks(checks: SL.Check[]): number | null {

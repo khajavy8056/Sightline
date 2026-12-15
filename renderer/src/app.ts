@@ -11,6 +11,7 @@ type Filter = 'all' | 'issues' | 'pass';
 
 const ORDER: SL.CategoryKey[] = ['lighthouse', 'seo', 'performance', 'coverage', 'mobile', 'memory', 'website', 'links', 'hreflang', 'cloudflare', 'security', 'secrets'];
 const TILE: Record<SL.CategoryKey, string> = {
+  rules: 'tile-parchment',
   lighthouse: 'tile-dark', seo: 'tile-light', performance: 'tile-parchment', coverage: 'tile-light', mobile: 'tile-dark', memory: 'tile-dark-2',
   website: 'tile-light', links: 'tile-parchment', hreflang: 'tile-light', cloudflare: 'tile-dark', security: 'tile-parchment', secrets: 'tile-dark',
 };

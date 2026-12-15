@@ -1,6 +1,6 @@
 /* Plain-language explanations of each audit module, for people who are not developers. */
 
-type Desc = Record<SL.CategoryKey, string>;
+type Desc = Record<Exclude<SL.CategoryKey, 'rules'>, string>;
 
 const DESC: Record<string, Desc> = {
   en: {
@@ -202,7 +202,7 @@ const DESC: Record<string, Desc> = {
 };
 
 /** Longer English explanation shown in the "What is this?" panel. */
-export const DETAIL: Record<SL.CategoryKey, { checks: string[]; why: string }> = {
+const DETAIL_BASE: Record<Exclude<SL.CategoryKey, 'rules'>, { checks: string[]; why: string }> = {
   seo: {
     checks: ['Page title & description (what shows in Google results)', 'Headings, language, image descriptions', 'Whether the page is allowed in search (robots.txt, noindex)', 'Sitemap, structured data and social sharing previews', 'Duplicate titles and broken pages across your site'],
     why: 'If search engines cannot read or trust your pages, people will not find you.',
@@ -253,7 +253,16 @@ export const DETAIL: Record<SL.CategoryKey, { checks: string[]; why: string }> =
   },
 };
 
+export const DETAIL: Record<SL.CategoryKey, { checks: string[]; why: string }> = {
+  ...DETAIL_BASE,
+  rules: {
+    checks: ['Every page the config marks indexable is really indexable (no noindex, not blocked by robots.txt)', 'Private areas stay noindex and out of the sitemap', 'robots.txt disallows admin/staff/panel but never /login or /register', 'Sitemap includes the public routes and excludes private ones', 'Required JSON-LD types and their fields exist per page'],
+    why: 'Sightline’s generic SEO audit does not know your project’s rules. A config turns it into a CI check for exactly those.',
+  },
+};
+
 export function describe(lang: string, key: SL.CategoryKey): string {
+  if (key === 'rules') return 'Checks the site against your project rules (sightline.config.mjs): which pages must be indexable, which must stay private, and what robots.txt and the sitemap must say.';
   return (DESC[lang] ?? DESC.en)[key];
 }
 

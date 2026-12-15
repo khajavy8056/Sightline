@@ -3,7 +3,10 @@
 declare namespace SL {
   type Status = 'pass' | 'warn' | 'fail' | 'info';
 
-  type CategoryKey = 'seo' | 'hreflang' | 'links' | 'website' | 'performance' | 'cloudflare' | 'mobile' | 'memory' | 'lighthouse' | 'coverage' | 'security' | 'secrets';
+  /** What a project decides to do when one of its rules fails. */
+  type FailOn = 'fail' | 'warn' | 'never';
+
+  type CategoryKey = 'seo' | 'hreflang' | 'links' | 'website' | 'performance' | 'cloudflare' | 'mobile' | 'memory' | 'lighthouse' | 'coverage' | 'security' | 'secrets' | 'rules';
 
   /** Lighthouse-style scores (0–100) for the four classic categories. */
   interface LighthouseData {
@@ -61,6 +64,12 @@ declare namespace SL {
     weight: number;
     fix: string;
     items: string[];
+    /** what was found on the page/URL (human-readable, from the config rule that produced this check) */
+    current?: string;
+    /** why this matters — shown in the HTML report and the CLI detail view */
+    why?: string;
+    /** the page or URL this check belongs to (used by project-rule audits) */
+    target?: string;
   }
 
   interface Summary { pass: number; warn: number; fail: number; info: number }
@@ -156,6 +165,12 @@ declare namespace SL {
     /** Ask providers whether found secrets are live. Only after the user confirms they own the site. */
     verifySecrets?: boolean;
     device?: 'iphone' | 'ipad';
+    /** Project config (sightline.config.mjs). Path, inline object, or a preset name such as "pishkan". */
+    config?: string | SL.ProjectConfig;
+    /** Extra paths to audit with the project rules, on top of the config pages. */
+    rulesPages?: string[];
+    /** Override the config's failOn level for this run. */
+    failOn?: SL.FailOn;
   }
 
   interface Report {
@@ -171,6 +186,12 @@ declare namespace SL {
     testCases?: TestCase[];
     /** a ready-to-publish sitemap.xml built from the pages the crawl reached */
     generatedSitemap?: { xml: string; urls: number; existing: boolean; skipped: { url: string; reason: string }[] };
+    /** the project config that produced the `rules` category, if any */
+    config?: { path: string | null; preset: string | null; baseUrl: string; failOn: FailOn };
+    /** one line per page/URL that failed at least one project rule */
+    ruleSummary?: { target: string; fails: number; warns: number }[];
+    /** what CI should do with this report (only set when a project config was used) */
+    configCheck?: { ok: boolean; fails: number; warns: number; failOn: FailOn; categories: { pass: number; warn: number; fail: number } };
   }
 
   interface Progress { step: string; pct: number; category?: CategoryKey }

@@ -1,15 +1,16 @@
 {
-  "name": "@zubair-hussain/sightline",
+  "name": "@pishkan/seo-guard",
   "productName": "Sightline",
-  "version": "1.1.1",
-  "description": "Free open-source website audit tool: SEO audit, Lighthouse-style scores, Core Web Vitals, accessibility (axe-core), broken link checker, hreflang validator, code coverage, memory leak detector, iPhone/iOS Safari mobile test and Cloudflare audit — desktop app, web app, CLI and MCP server.",
+  "version": "1.2.0",
+  "description": "Sightline-based SEO audit for Pishkan: config-driven rules (indexable/noindex, robots.txt, sitemap, JSON-LD validation) plus a CLI, a standalone HTML report and the original full website audit.",
   "main": "out/electron/main.js",
   "bin": {
     "sightline": "out/cli/sightline.js",
     "sightline-mcp": "out/mcp/stdio.js"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && tsc -p tsconfig.renderer.json",
+    "build": "tsc -p tsconfig.json && tsc -p tsconfig.renderer.json && node scripts/copy-assets.mjs",
+    "prepare": "node scripts/prepare-install.mjs",
     "watch": "tsc -p tsconfig.json --watch",
     "icon": "tsc -p tsconfig.json && electron out/tools/make-icon.js",
     "package": "npm run dist",
@@ -31,7 +32,10 @@
     "web:build": "npm --prefix web run build",
     "privacy-pdf": "tsc -p tsconfig.json && electron out/tools/make-privacy-pdf.js",
     "thumbnail": "tsc -p tsconfig.json && electron out/tools/make-thumbnail.js",
-    "prepublishOnly": "npm run build"
+    "prepublishOnly": "npm run build",
+    "audit": "node out/cli/sightline.js audit --config ./sightline.config.mjs",
+    "init:pishkan": "node out/cli/sightline.js init --preset pishkan --out ./sightline.config.mjs",
+    "web:install": "npm --prefix web install"
   },
   "keywords": [
     "seo",
@@ -60,7 +64,12 @@
     "typescript",
     "qa",
     "test-cases",
-    "playwright"
+    "playwright",
+    "json-ld",
+    "structured-data",
+    "robots-txt",
+    "ci",
+    "pishkan"
   ],
   "license": "MIT",
   "dependencies": {
@@ -70,8 +79,6 @@
   "devDependencies": {
     "@netlify/plugin-nextjs": "5.16.9",
     "@types/node": "^22.9.0",
-    "electron": "^33.2.1",
-    "electron-builder": "^25.1.8",
     "typescript": "^5.6.3"
   },
   "build": {
@@ -84,6 +91,7 @@
     },
     "files": [
       "out/**",
+      "presets/**",
       "!out/tools/**",
       "!out/**/*.map",
       "renderer/index.html",
@@ -94,7 +102,8 @@
       "!renderer/dist/**/*.map",
       "package.json",
       "TERMS.md",
-      "CHANGELOG.md"
+      "CHANGELOG.md",
+      "scripts/prepare-install.mjs"
     ],
     "win": {
       "target": [
@@ -177,10 +186,19 @@
     "!out/tools/**",
     "!out/electron/**",
     "!out/**/*.map",
+    "presets/**",
     "README.md",
+    "CONFIG.md",
     "LICENSE",
     "TERMS.md",
     "CHANGELOG.md",
-    "docs/unused-code/**"
-  ]
+    "docs/unused-code/**",
+    "tsconfig.cli.json",
+    "scripts/prepare-install.mjs",
+    "scripts/copy-assets.mjs"
+  ],
+  "optionalDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  }
 }
