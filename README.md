@@ -145,6 +145,14 @@ npm run build
 node out/cli/sightline.js ui       # http://localhost:4319
 ```
 
+**One command (Termux on Android, or any Linux)** — installs whatever is missing, builds, and
+starts the app; every later run just starts it:
+
+```bash
+git clone https://github.com/khajavy8056/Sightline.git && cd Sightline
+bash termux.sh            # first run sets up; then open http://localhost:4319
+```
+
 **Command line**
 
 ```bash

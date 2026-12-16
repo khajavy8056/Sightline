@@ -25,6 +25,11 @@
   Keys are read from an environment variable by name and never stored; if a model is unreachable
   the built-in analyser answers instead. Surfaces: the app's AI card, `--ai` on the CLI and the
   new `explain_report` MCP tool.
+- **One-command runner** (`termux.sh`): on Termux (Android) or any Linux, a single script installs
+  the prerequisites (nodejs, git), the dependencies and the build on the first run, then starts the
+  graphical app on http://localhost:4319 on every later run — with `--port`, `--reinstall` and a
+  one-word alias tip. Also fixes `--no-open` (the flag was parsed but ignored) and a missing-browser
+  crash (`xdg-open` ENOENT no longer stops the server).
 - **Persian documentation**: docs/report-fa.html — the complete description of what the system
   does, in Persian (RTL).
 
