@@ -145,13 +145,17 @@ npm run build
 node out/cli/sightline.js ui       # http://localhost:4319
 ```
 
-**One command (Termux on Android, or any Linux)** — installs whatever is missing, builds, and
-starts the app; every later run just starts it:
+**One line (Termux on Android, or any Linux)** — downloads the installer from GitHub, installs
+every prerequisite (Termux: `nodejs`, `git`), the dependencies and the build, then starts the app
+on http://localhost:4319; every later run just starts it:
 
 ```bash
-git clone https://github.com/khajavy8056/Sightline.git && cd Sightline
-bash termux.sh            # first run sets up; then open http://localhost:4319
+curl -fsSL https://raw.githubusercontent.com/khajavy8056/Sightline/main/termux.sh | bash
 ```
+
+On Termux it also installs a **“Sightline” home-screen icon**: install the *Termux:Widget*
+add-on from F-Droid once, add its widget to the home screen, and tapping the icon starts the app
+and opens it in the browser. (A fresh Termux without `curl`: run `pkg install curl` first.)
 
 **Command line**
 

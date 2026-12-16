@@ -1,43 +1,79 @@
 #!/usr/bin/env bash
 # Sightline — one-command setup & runner for Termux (Android) and any Linux.
 #
+# Install and run with ONE line (downloads this file from GitHub, sets up
+# everything — prerequisites, dependencies, build — and starts the app):
+#
+#   curl -fsSL https://raw.githubusercontent.com/khajavy8056/Sightline/main/termux.sh | bash
+#
+# Or, inside an existing clone:
+#
 #   bash termux.sh                install whatever is missing, build, start the app
 #   bash termux.sh --port 8080    run on another port
 #   bash termux.sh --reinstall    force a fresh npm install + build
 #   bash termux.sh --help
 #
-# The first run sets everything up (Termux packages, dependencies, build).
-# Every run starts the graphical app on http://localhost:<port> — English +
-# Persian, charts and the free offline AI analysis. Ctrl+C stops it.
+# The first run sets everything up; every run starts the graphical app on
+# http://localhost:<port> — English + Persian, charts and the free offline AI
+# analysis. On Termux it also installs a home-screen icon (needs the
+# Termux:Widget add-on from F-Droid). Ctrl+C stops the server.
 set -euo pipefail
 
 PORT=4319
 REINSTALL=0
 FIRST_RUN=0
+ARGS=("$@")
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --port) PORT="${2:?--port needs a number}"; shift 2 ;;
     --reinstall) REINSTALL=1; shift ;;
-    -h|--help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,19p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//' || true; exit 0 ;;
     *) echo "Unknown option: $1 (try --help)" >&2; exit 2 ;;
   esac
 done
 
-cd "$(dirname "$0")"
-URL="http://localhost:$PORT"
-
-# ── 1) Termux? install the prerequisites ─────────────────────────────
+# ── 0) find the project; if we are not inside it (curl | bash), fetch it ──
 IS_TERMUX=0
 case "${PREFIX:-}" in *com.termux*) IS_TERMUX=1 ;; esac
 
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" 2>/dev/null && pwd || true)
+if [ ! -f "${SCRIPT_DIR:-/nonexistent}/termux.sh" ] || [ ! -f "${SCRIPT_DIR:-/nonexistent}/package.json" ]; then
+  REPO_DIR="${SIGHTLINE_HOME:-$HOME/Sightline}"
+  if ! command -v git >/dev/null 2>&1; then
+    if [ "$IS_TERMUX" = 1 ]; then
+      echo "▸ Termux: installing git …"
+      pkg update -y
+      pkg install -y git
+    else
+      echo "✗ git is required to download Sightline. Install git and run the command again." >&2
+      exit 1
+    fi
+  fi
+  if [ ! -f "$REPO_DIR/termux.sh" ]; then
+    echo "▸ Downloading Sightline from GitHub → $REPO_DIR …"
+    git clone --depth 1 https://github.com/khajavy8056/Sightline.git "$REPO_DIR"
+  fi
+  if [ ! -f "$REPO_DIR/termux.sh" ]; then
+    echo "✗ The downloaded copy has no termux.sh. Pull the latest main and run again:" >&2
+    echo "   cd $REPO_DIR && git pull && bash termux.sh" >&2
+    exit 1
+  fi
+  cd "$REPO_DIR"
+  echo "▸ Setting up in $REPO_DIR …"
+  exec bash ./termux.sh ${ARGS[@]+"${ARGS[@]}"}
+fi
+cd "$SCRIPT_DIR"
+URL="http://localhost:$PORT"
+
+# ── 1) Termux? install the prerequisites ─────────────────────────────
 if [ "$IS_TERMUX" = 1 ]; then
   need=""
   command -v node >/dev/null 2>&1 || need="$need nodejs"
   command -v npm  >/dev/null 2>&1 || need="$need nodejs"
   command -v git  >/dev/null 2>&1 || need="$need git"
   if [ -n "$need" ]; then
-    echo "▸ Termux: installing$need (this is the only slow part on a fresh phone)…"
+    echo "▸ Termux: installing$need (the only slow part on a fresh phone)…"
     pkg update -y
     # shellcheck disable=SC2086
     pkg install -y $need
@@ -55,7 +91,6 @@ fi
 NODE_MAJOR=$(node -p 'process.versions.node.split(".")[0]')
 if [ "$NODE_MAJOR" -lt 20 ]; then
   echo "✗ Node $NODE_MAJOR found, but 20+ is required." >&2
-  [ "$IS_TERMUX" = 1 ] && echo "   Run: pkg install nodejs-lts" >&2 || true
   exit 1
 fi
 
@@ -76,7 +111,24 @@ if [ "$REINSTALL" = 1 ] || [ ! -f out/cli/sightline.js ] || [ ! -f out/webui/pag
   FIRST_RUN=1
 fi
 
-# ── 4) already serving? ──────────────────────────────────────────────
+# ── 4) Termux: home-screen icon (Termux:Widget add-on reads this dir) ─
+if [ "$IS_TERMUX" = 1 ]; then
+  mkdir -p "$HOME/.shortcuts"
+  REPO_NOW=$(pwd)
+  if [ ! -f "$HOME/.shortcuts/Sightline" ]; then
+    cat > "$HOME/.shortcuts/Sightline" <<EOF
+#!/data/data/com.termux/files/usr/bin/bash
+# Sightline — tap to start the app and open it in the browser.
+exec bash "$REPO_NOW/termux.sh"
+EOF
+    chmod +x "$HOME/.shortcuts/Sightline"
+    echo "✓ Home-screen icon installed: “Sightline”."
+    echo "  (One-time: install the Termux:Widget add-on from F-Droid, then add its"
+    echo "   widget to your home screen — the icon appears as “Sightline”.)"
+  fi
+fi
+
+# ── 5) already serving? ──────────────────────────────────────────────
 # node exits 0 = our app answers, 1 = port free, 2 = something else listens
 PORT_STATE=0
 node -e '
@@ -97,7 +149,7 @@ if [ "$PORT_STATE" = 2 ]; then
   exit 1
 fi
 
-# ── 5) start ─────────────────────────────────────────────────────────
+# ── 6) start ─────────────────────────────────────────────────────────
 if [ "$FIRST_RUN" = 1 ]; then
   echo
   echo "Setup finished. To start it with one word from now on:"
