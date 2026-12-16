@@ -80,7 +80,8 @@ function parseArgs(argv: string[]) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '-h' || a === '--help') args.help = true;
-    else if (['--quiet', '--skip-exported', '--verify', '--i-own-this', '--fail-on-found', '--only-verified', '--no-history', '--verbose', '--force', '--no-open'].includes(a)) args[a.slice(2)] = true;
+    else if (a === '--no-open') args.open = false;
+    else if (['--quiet', '--skip-exported', '--verify', '--i-own-this', '--fail-on-found', '--only-verified', '--no-history', '--verbose', '--force'].includes(a)) args[a.slice(2)] = true;
     else if (a.startsWith('--')) args[a.slice(2)] = argv[++i] ?? '';
     else positional.push(a);
   }
@@ -152,7 +153,11 @@ async function runUi(args: Record<string, string | boolean>): Promise<void> {
     if (args.open !== false && host !== '0.0.0.0' && host !== '::') {
       const { spawn } = await import('node:child_process');
       const cmd = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'start' : 'xdg-open';
-      try { spawn(cmd, [server.url], { stdio: 'ignore', detached: true, shell: process.platform === 'win32' }).unref(); } catch { /* no browser available */ }
+      try {
+        const child = spawn(cmd, [server.url], { stdio: 'ignore', detached: true, shell: process.platform === 'win32' });
+        child.on('error', () => { /* no browser on this machine (e.g. Termux) */ });
+        child.unref();
+      } catch { /* no browser available */ }
     }
     await new Promise<void>((resolve) => {
       const stop = () => { void server.close().then(() => resolve()); };

@@ -25,6 +25,13 @@
   Keys are read from an environment variable by name and never stored; if a model is unreachable
   the built-in analyser answers instead. Surfaces: the app's AI card, `--ai` on the CLI and the
   new `explain_report` MCP tool.
+- **One-command runner** (`termux.sh`): a single `curl … | bash` line downloads it from GitHub and
+  runs it — on Termux (Android) or any Linux — installing every prerequisite (nodejs, git), the
+  dependencies and the build on the first run, then starting the graphical app on
+  http://localhost:4319 on every later run. On Termux it installs a “Sightline” home-screen icon
+  (Termux:Widget add-on) that starts the app and opens the browser. Supports `--port`,
+  `--reinstall` and a one-word alias tip. Also fixes `--no-open` (the flag was parsed but ignored) and a missing-browser
+  crash (`xdg-open` ENOENT no longer stops the server).
 - **Persian documentation**: docs/report-fa.html — the complete description of what the system
   does, in Persian (RTL).
 
