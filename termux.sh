@@ -150,19 +150,47 @@ fi
 
 # ── 5) already serving? ──────────────────────────────────────────────
 # node exits 0 = our app answers, 1 = port free, 2 = something else listens
-PORT_STATE=0
-node -e '
+check_port() {
+  PORT_STATE=0
+  node -e '
 const url = "http://127.0.0.1:" + process.argv[1] + "/";
 fetch(url, { signal: AbortSignal.timeout(800) })
   .then((r) => r.text())
   .then((t) => process.exit(t.includes("Sightline") ? 0 : 2))
   .catch(() => process.exit(1));
 ' "$PORT" || PORT_STATE=$?
+}
+check_port
 
 if [ "$PORT_STATE" = 0 ]; then
-  echo "✓ Already running → $URL"
-  command -v termux-open-url >/dev/null 2>&1 && termux-open-url "$URL" || true
-  exit 0
+  if [ "$STALE" = 1 ]; then
+    # We just rebuilt but an old process is still serving the previous code —
+    # restart it so what the user sees matches what is on disk.
+    echo "▸ New code was built — restarting the running server…"
+    if ! command -v pkill >/dev/null 2>&1; then
+      echo "✗ pkill not found. Run: pkg install procps — then re-run this script." >&2
+      exit 1
+    fi
+    pkill -f "sightline.js ui --port $PORT" 2>/dev/null || true
+    for _ in 1 2 3 4 5 6 7 8; do
+      sleep 1
+      check_port
+      [ "$PORT_STATE" -ne 0 ] && break
+    done
+    if [ "$PORT_STATE" = 0 ]; then
+      echo "✗ The old server did not stop. Stop it with: pkill -f sightline.js" >&2
+      exit 1
+    fi
+    if [ "$PORT_STATE" = 2 ]; then
+      echo "✗ Port $PORT is used by another program. Try: bash termux.sh --port 8080" >&2
+      exit 1
+    fi
+    # PORT_STATE = 1 → port is free; fall through and start the new server.
+  else
+    echo "✓ Already running → $URL"
+    command -v termux-open-url >/dev/null 2>&1 && termux-open-url "$URL" || true
+    exit 0
+  fi
 fi
 if [ "$PORT_STATE" = 2 ]; then
   echo "✗ Port $PORT is used by another program. Try: bash termux.sh --port 8080" >&2
