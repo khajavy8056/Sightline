@@ -197,6 +197,33 @@ declare namespace SL {
     configCheck?: { ok: boolean; fails: number; warns: number; failOn: FailOn; categories: { pass: number; warn: number; fail: number } };
   }
 
+  /** one check paired between two audits of the same address (engine/compare.ts) */
+  interface CheckDelta {
+    id: string;
+    category: CategoryKey;
+    target?: string;
+    title: string;
+    before: Status;
+    after: Status;
+    detail: string;
+    fix: string;
+  }
+
+  /** what changed between the previous audit of a URL and the new one (sent with the report) */
+  interface ReportDiff {
+    scoreBefore: number | null;
+    scoreAfter: number | null;
+    scoreDelta: number | null;
+    fixed: CheckDelta[];
+    improved: CheckDelta[];
+    worse: CheckDelta[];
+    still: CheckDelta[];
+    added: CheckDelta[];
+    gone: CheckDelta[];
+    unchangedGood: number;
+    addedGood: number;
+  }
+
   interface Progress { step: string; pct: number; category?: CategoryKey }
 
   interface BrowserRunner {

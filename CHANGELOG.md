@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Re-check after fixes**: every report has a **Re-check** button that runs the same audit again and compares it with the previous run of that address. The report opens with a comparison panel — Fixed, Improved, Still broken, New problems, Gone (item removed) — plus the score change, so it is immediately visible whether a fix worked and whether it broke anything else. The panel switches language with the rest of the app (English/Persian, RTL).
+- **Deeper checks**: mobile viewport, placeholder alt text (`alt="image"`), canonical targets that return 404, in-page `#anchors` with no matching id, CORS origins reflected together with credentials, HSTS in depth (max-age / includeSubDomains / preload) and `HttpOnly` on session cookies.
+- **Phone-ready layout**: the graphical app is fully responsive — wrapped header with a scrollable nav, single-column cards, larger touch targets, no iOS zoom-on-focus in forms, horizontally scrollable tables and chips, RTL-safe spacing.
+
 - **Unused code finder**: `sightline unused <folder>` finds code that is written but never used in TypeScript, JavaScript, Rust, Java and CSS, and writes a log with the file and line of every item. A name used even once anywhere is not reported. See docs/unused-code
 
 - **Free tools on sightaud.com**: Open Graph checker, sitemap generator, Impression check and Ranking Intelligence, now linked from the web app menu

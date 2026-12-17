@@ -25,6 +25,8 @@
     ai: { status: null, result: '', warning: '', loading: false, asking: false, chat: [] },
     upd: { supported: false, updateAvailable: false, running: false, current: '', latest: '', repo: '', branch: '' },
     auditHeaders: null,
+    diff: null,        // ReportDiff from the last re-check, rendered on top of the report
+    lastAudit: null,   // inputs of the last audit, so the Re-check button can repeat it
   };
 
   // Named access on window (an element with id="view") would otherwise shadow `$`/`$$`,
@@ -226,10 +228,22 @@
     state.links = Number(($('#links') || {}).value) || 150;
     var modules = state.modules.slice();
     if (withRules && modules.indexOf('rules') === -1) modules.push('rules');
-    if (withRules && !config) config = 'preset';   // the server resolves the Pishkan preset
+    if (withRules && !config) config = 'preset';   // server resolves the Pishkan preset
 
+    state.lastAudit = { url: url, config: config, modules: modules, pages: state.pages, links: state.links, headers: state.auditHeaders || null };
+    runAuditStream(state.lastAudit);
+  }
+
+  /** Re-check: run the very same audit again so the server can diff it against the last one. */
+  function recheck() {
+    if (!state.lastAudit) { state.view = 'home'; render(); return; }
+    runAuditStream(state.lastAudit);
+  }
+
+  function runAuditStream(a) {
     state.error = '';
     state.report = null;
+    state.diff = null;
     state.progress = { step: t('progress.starting'), pct: 0 };
     state.view = 'running';
     render();
@@ -239,7 +253,7 @@
     fetch('/api/audit', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ url: url, modules: modules, maxPages: state.pages, maxLinks: state.links, config: config, headers: state.auditHeaders || undefined }),
+      body: JSON.stringify({ url: a.url, modules: a.modules, maxPages: a.pages, maxLinks: a.links, config: a.config, headers: a.headers || undefined }),
       signal: controller.signal,
     }).then(function (res) {
       if (!res.ok) return res.json().then(function (j) { throw new Error(j.error || ('HTTP ' + res.status)); });
@@ -278,6 +292,7 @@
       if (state.view === 'running') updateProgress();
     } else if (msg.type === 'report') {
       state.report = msg.report;
+      state.diff = msg.diff || null;
       state.view = 'report';
       state.filter = 'all';
       state.ai.result = '';
@@ -555,17 +570,22 @@
       (r.meta && r.meta.title ? '<p class="muted small" dir="auto">' + esc(r.meta.title) + '</p>' : '') + '</div>';
     wrap.appendChild(head);
 
+    if (state.diff) wrap.appendChild(diffBlock(state.diff));
+
     if (r.configCheck) {
       var ok = r.configCheck.ok;
       wrap.appendChild(el('div', { class: 'verdict ' + (ok ? 'ok' : 'bad'), text: ok ? t('report.rulesPass') : t('report.rulesFail', { n: r.configCheck.fails }) }));
     }
 
-    // export buttons
+    // actions: re-check (only when this report came from inputs we can repeat) + exports
     var actions = el('div', { class: 'row' });
+    if (state.lastAudit) {
+      actions.appendChild(el('button', { class: 'btn primary small recheck-btn', type: 'button', text: t('report.recheck'), onclick: recheck }));
+    }
     actions.appendChild(el('button', { class: 'btn small', type: 'button', text: t('report.exportHtml'), onclick: function () { return download('/api/report.html', r, 'seo-report.html', 'text/html'); } }));
     actions.appendChild(el('button', { class: 'btn small', type: 'button', text: t('report.exportJson'), onclick: function () { return downloadJson(r); } }));
     actions.appendChild(el('button', { class: 'btn small', type: 'button', text: t('report.exportMd'), onclick: function () { return download('/api/report.md', r, 'seo-report.md', 'text/markdown'); } }));
-    actions.appendChild(el('button', { class: 'btn primary small', type: 'button', text: t('btn.newAudit'), onclick: function () { state.view = 'home'; render(); } }));
+    actions.appendChild(el('button', { class: 'btn small', type: 'button', text: t('btn.newAudit'), onclick: function () { state.view = 'home'; render(); } }));
     wrap.appendChild(actions);
 
     // charts: scores per area + status mix, drawn inline
@@ -630,6 +650,73 @@
       wrap.appendChild(categoryBlock(c, checks));
     });
     return wrap;
+  }
+
+  function diffBlock(d) {
+    var sec = el('section', { class: 'diff' });
+    var head = el('div', { class: 'diff-head' });
+    var score = '';
+    if (d.scoreBefore != null && d.scoreAfter != null) {
+      score = ' · ' + t('diff.score') + ': ' + d.scoreBefore + ' → ' + d.scoreAfter +
+        (d.scoreDelta == null ? '' : ' (' + (d.scoreDelta > 0 ? '+' : '') + d.scoreDelta + ')');
+    }
+    head.innerHTML = '<h2 class="h2">' + esc(t('diff.title')) + '</h2>' +
+      (score ? '<span class="muted small" dir="auto">' + esc(score) + '</span>' : '');
+    sec.appendChild(head);
+
+    var buckets = [
+      ['worse', d.worse || [], 'bad'],
+      ['fixed', d.fixed || [], 'good'],
+      ['improved', d.improved || [], 'good'],
+      ['still', d.still || [], 'bad'],
+      ['gone', d.gone || [], 'mute'],
+      ['added', d.added || [], 'mute'],
+    ];
+    var total = buckets.reduce(function (n, b) { return n + b[1].length; }, 0);
+
+    if (total) {
+      var chips = el('div', { class: 'diff-chips' });
+      buckets.forEach(function (b) {
+        if (!b[1].length) return;
+        chips.appendChild(el('span', { class: 'diff-chip ' + b[2], text: t('diff.' + b[0]) + ' · ' + b[1].length }));
+      });
+      sec.appendChild(chips);
+    } else {
+      sec.appendChild(el('p', { class: 'diff-none', text: t('diff.none') }));
+      return sec;
+    }
+
+    buckets.forEach(function (b) {
+      var key = b[0], list = b[1], tone = b[2];
+      if (!list.length) return;
+      var det = el('details', { class: 'diff-bucket ' + tone, open: tone === 'bad' && key === 'worse' });
+      det.appendChild(el('summary', { text: t('diff.' + key) + ' (' + list.length + ')' }));
+      list.forEach(function (x) {
+        var row = el('div', { class: 'diff-row' });
+        var arrow = el('span', { class: 'delta ' + tone });
+        arrow.innerHTML = '<span class="ico ' + x.before + '">' + (ICON[x.before] || '·') + '</span>' +
+          '<span class="arrow" aria-hidden="true">→</span>' +
+          '<span class="ico ' + x.after + '">' + (ICON[x.after] || '·') + '</span>';
+        row.appendChild(arrow);
+        var body = el('div', { class: 'diff-body' });
+        var line = el('div', { class: 'diff-line' });
+        line.appendChild(el('b', { text: x.title }));
+        line.appendChild(el('span', { class: 'tag', text: t('cat.' + x.category) }));
+        if (x.target) line.appendChild(el('span', { class: 'mono small', dir: 'ltr', text: x.target }));
+        body.appendChild(line);
+        body.appendChild(el('p', { class: 'diff-detail', dir: 'auto', text: x.detail }));
+        if ((key === 'worse' || key === 'added' || key === 'still') && x.fix) {
+          var fixP = el('p', { class: 'diff-detail fix' });
+          fixP.appendChild(el('b', { text: t('report.fix') + ': ' }));
+          fixP.appendChild(el('span', { dir: 'auto', text: x.fix }));
+          body.appendChild(fixP);
+        }
+        row.appendChild(body);
+        det.appendChild(row);
+      });
+      sec.appendChild(det);
+    });
+    return sec;
   }
 
   function categoryBlock(c, checks) {

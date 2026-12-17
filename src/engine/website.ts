@@ -34,7 +34,6 @@ export interface WebsiteData {
 }
 
 const SECURITY_HEADERS: [string, string, string, number][] = [
-  ['strict-transport-security', 'HSTS', 'Add Strict-Transport-Security: max-age=31536000; includeSubDomains', 2],
   ['content-security-policy', 'Content-Security-Policy', 'Define a CSP to mitigate XSS and data injection.', 2],
   ['x-content-type-options', 'X-Content-Type-Options', 'Send X-Content-Type-Options: nosniff', 1],
   ['referrer-policy', 'Referrer-Policy', 'Send Referrer-Policy: strict-origin-when-cross-origin', 1],
@@ -85,6 +84,22 @@ export async function auditWebsite(page: Page, log: (s: string) => void): Promis
     }
   }
 
+  // HSTS, in depth: sending the header is not the goal — a long, site-wide policy is.
+  const hsts = headers['strict-transport-security'];
+  if (!hsts) {
+    checks.push(check('web.h.strict-transport-security', 'Strict-Transport-Security', 'fail', 'Header not set.', { weight: 2, fix: 'Add Strict-Transport-Security: max-age=31536000; includeSubDomains; preload' }));
+  } else {
+    const age = Number(/max-age\s*=\s*(\d+)/i.exec(hsts)?.[1] ?? 0);
+    const issues: string[] = [];
+    if (!age) issues.push('no max-age directive');
+    else if (age < 31536000) issues.push(`max-age=${age} is under one year`);
+    if (!/includesubdomains/i.test(hsts)) issues.push('missing includeSubDomains');
+    const preload = /preload/i.test(hsts);
+    checks.push(issues.length
+      ? check('web.h.strict-transport-security', 'Strict-Transport-Security', 'warn', `${hsts.slice(0, 120)} — ${issues.join(', ')}.`, { weight: 2, fix: 'Use Strict-Transport-Security: max-age=31536000; includeSubDomains; preload once the whole site is on HTTPS.' })
+      : check('web.h.strict-transport-security', 'Strict-Transport-Security', 'pass', `${hsts.slice(0, 140)}${preload ? ' · preload listed' : ''}.`, { weight: 2 }));
+  }
+
   // Security headers
   for (const [h, name, fix, w] of SECURITY_HEADERS) {
     const v = headers[h];
@@ -103,14 +118,24 @@ export async function auditWebsite(page: Page, log: (s: string) => void): Promis
     ? check('web.h.leak', 'Technology disclosure', 'warn', 'Headers reveal server technology versions.', { items: [...leaks.map((h) => `${h}: ${headers[h]}`), ...(serverVer ? [`server: ${serverVer}`] : [])], weight: 0.5 })
     : check('web.h.leak', 'Technology disclosure', 'pass', 'No version-revealing headers.', { weight: 0.5 }));
 
-  // Cookies
+  // Cookies — deeper than presence: session-ish cookies must also be HttpOnly, or a single
+  // XSS turns a stolen cookie into a stolen login.
   const setCookie = headers['set-cookie'];
   if (setCookie) {
     const cookies = setCookie.split(/,(?=\s*[^;=\s]+=)/);
-    const insecureCookies = cookies.filter((c) => !/;\s*secure/i.test(c) || !/;\s*samesite/i.test(c)).map((c) => c.split('=')[0].trim());
-    checks.push(insecureCookies.length
-      ? check('web.cookies', 'Cookie flags', 'warn', `${insecureCookies.length} cookie(s) missing Secure or SameSite.`, { items: insecureCookies })
-      : check('web.cookies', 'Cookie flags', 'pass', `${cookies.length} cookie(s) set with Secure and SameSite.`));
+    const issues: string[] = [];
+    for (const c of cookies) {
+      const name = c.split('=')[0].trim();
+      const missing: string[] = [];
+      if (!/;\s*secure/i.test(c)) missing.push('Secure');
+      if (!/;\s*samesite/i.test(c)) missing.push('SameSite');
+      const sessionish = /session|sess|sid|auth|token|jwt|csrf|remember|login|phpsess|jsession/i.test(name);
+      if (sessionish && !/;\s*httponly/i.test(c)) missing.push('HttpOnly');
+      if (missing.length) issues.push(`${name}: missing ${missing.join(', ')}`);
+    }
+    checks.push(issues.length
+      ? check('web.cookies', 'Cookie flags', 'warn', `${issues.length} of ${cookies.length} cookie(s) are not fully hardened.`, { items: issues, fix: 'Add Secure, SameSite=Lax (or Strict) and HttpOnly on session cookies.' })
+      : check('web.cookies', 'Cookie flags', 'pass', `${cookies.length} cookie(s) set with Secure, SameSite and HttpOnly where it matters.`));
   }
 
   // Compression & caching
@@ -146,6 +171,15 @@ export async function auditWebsite(page: Page, log: (s: string) => void): Promis
   checks.push(charset
     ? check('web.charset', 'Character encoding', 'pass', String(charset), { weight: 0.5 })
     : check('web.charset', 'Character encoding', 'warn', 'No charset declared.', { weight: 0.5 }));
+
+  // Mobile viewport — without it, phones render the desktop layout zoomed out and the
+  // page is unusable no matter how good the design is.
+  const viewport = ($('meta[name="viewport" i]').attr('content') || '').trim();
+  checks.push(!viewport
+    ? check('web.viewport', 'Mobile viewport', 'fail', 'No <meta name="viewport"> — phones show the desktop layout zoomed out.', { weight: 2, fix: 'Add <meta name="viewport" content="width=device-width, initial-scale=1"> to <head>.' })
+    : !/width\s*=\s*device-width/i.test(viewport)
+      ? check('web.viewport', 'Mobile viewport', 'warn', `viewport="${viewport.slice(0, 90)}" does not use width=device-width.`, { weight: 2, fix: 'Set width=device-width so the layout matches the phone screen.' })
+      : check('web.viewport', 'Mobile viewport', 'pass', viewport.slice(0, 100), { weight: 2 }));
   checks.push(res.bytes < 200 * 1024
     ? check('web.html-size', 'HTML size', 'pass', fmtBytes(res.bytes))
     : check('web.html-size', 'HTML size', res.bytes < 600 * 1024 ? 'warn' : 'fail', `${fmtBytes(res.bytes)} of HTML (target < 200 KB).`));
