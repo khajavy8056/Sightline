@@ -19,6 +19,10 @@
     <button type="button" data-view="rules" data-t="nav.rules"></button>
     <button type="button" data-view="about" data-t="nav.about"></button>
   </nav>
+  <div id="upd" hidden>
+    <button type="button" id="upd-btn" class="btn small" data-t="update.check"></button>
+    <span id="upd-badge" class="upd-badge" hidden></span>
+  </div>
   <div id="lang" role="group" aria-label="Language">
     <button type="button" data-lang="en" lang="en">English</button>
     <button type="button" data-lang="fa" lang="fa" dir="rtl">فارسی</button>
@@ -26,6 +30,11 @@
 </header>
 
 <div id="flash" class="flash" role="status" hidden></div>
+
+<div id="task" class="task" hidden role="status">
+  <div class="task-row"><span id="task-label" class="task-label"></span><span id="task-pct" class="task-pct"></span></div>
+  <div class="bar"><i id="task-fill" style="width: 0%"></i></div>
+</div>
 
 <main id="view"><!-- rendered by app.js --></main>
 

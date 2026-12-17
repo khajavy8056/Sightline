@@ -171,6 +171,9 @@ declare namespace SL {
     rulesPages?: string[];
     /** Override the config's failOn level for this run. */
     failOn?: SL.FailOn;
+    /** Access headers for a site connection (e.g. Authorization or Cookie for a staging site
+     *  behind login). Sent only to the audited site's own origin, never anywhere else. */
+    headers?: Record<string, string>;
   }
 
   interface Report {

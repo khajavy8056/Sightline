@@ -32,6 +32,16 @@
   (Termux:Widget add-on) that starts the app and opens the browser. Supports `--port`,
   `--reinstall` and a one-word alias tip. Also fixes `--no-open` (the flag was parsed but ignored) and a missing-browser
   crash (`xdg-open` ENOENT no longer stops the server).
+- **Self-update in the app**: “Check for updates” in the header pulls the connected
+  repository, reinstalls when the lockfile changed, rebuilds and restarts — with a step-by-step
+  progress bar and localized errors. `termux.sh` pulls and rebuilds on every run as well.
+- **Site connections**: save a site address with optional access headers (`Authorization` /
+  `Cookie`) on the home page, test it in one tap (status, title, timing) or audit it with those
+  headers. Headers are applied only to that site's own origin and stored only in the browser.
+- **Progress everywhere**: a sticky progress strip for updates and restarts, an indeterminate
+  bar for the AI analysis and questions, shimmer on the audit bar. The interface was redesigned
+  (gradient accents, glassy header, animated cards and buttons, RTL-safe, polished dark mode),
+  and dynamically created placeholders are now translated when they are created.
 - **Persian documentation**: docs/report-fa.html — the complete description of what the system
   does, in Persian (RTL).
 

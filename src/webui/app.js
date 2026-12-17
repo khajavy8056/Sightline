@@ -23,6 +23,8 @@
     error: '',
     abort: null,
     ai: { status: null, result: '', warning: '', loading: false, asking: false, chat: [] },
+    upd: { supported: false, updateAvailable: false, running: false, current: '', latest: '', repo: '', branch: '' },
+    auditHeaders: null,
   };
 
   // Named access on window (an element with id="view") would otherwise shadow `$`/`$$`,
@@ -70,6 +72,9 @@
       if (k === 'class') node.className = attrs[k];
       else if (k === 'html') node.innerHTML = attrs[k];
       else if (k === 'text') node.textContent = attrs[k];
+      else if (k === 'data-t') { node.setAttribute('data-t', attrs[k]); node.textContent = t(attrs[k]); }
+      else if (k === 'data-t-placeholder') { node.setAttribute('data-t-placeholder', attrs[k]); node.placeholder = t(attrs[k]); }
+      else if (k === 'data-t-aria') { node.setAttribute('data-t-aria', attrs[k]); node.setAttribute('aria-label', t(attrs[k])); }
       else if (k.slice(0, 2) === 'on') node.addEventListener(k.slice(2), attrs[k]);
       else if (attrs[k] !== undefined && attrs[k] !== null && attrs[k] !== false) node.setAttribute(k, attrs[k]);
     });
@@ -92,6 +97,7 @@
     $$('[data-t-aria]').forEach(function (el) { el.setAttribute('aria-label', t(el.getAttribute('data-t-aria'))); });
     $$('#lang button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-lang') === lang)); });
     render();
+    renderUpdBadge();
   }
 
   // ---------- routing ----------
@@ -116,6 +122,7 @@
 
     var input = el('input', { id: 'url', type: 'url', class: 'url', 'data-t-placeholder': 'url.placeholder', dir: 'ltr', autocomplete: 'url', spellcheck: 'false' });
     input.value = localStorage.getItem('sl.url') || '';
+    input.addEventListener('input', function () { state.auditHeaders = null; });
     input.addEventListener('keydown', function (e) { if (e.key === 'Enter') start(); });
     var label = el('label', { for: 'url', class: 'label', text: t('url.label') });
 
@@ -151,6 +158,9 @@
       ]),
       el('div', { class: 'opt wide' }, [el('label', { for: 'config', class: 'label', text: t('options.config') }), cfg]),
     ]));
+
+    // saved site connections (address + optional access headers)
+    wrap.appendChild(connCard());
 
     // the Pishkan rules, read from the real preset on the server
     wrap.appendChild(rulesCard());
@@ -229,7 +239,7 @@
     fetch('/api/audit', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ url: url, modules: modules, maxPages: state.pages, maxLinks: state.links, config: config }),
+      body: JSON.stringify({ url: url, modules: modules, maxPages: state.pages, maxLinks: state.links, config: config, headers: state.auditHeaders || undefined }),
       signal: controller.signal,
     }).then(function (res) {
       if (!res.ok) return res.json().then(function (j) { throw new Error(j.error || ('HTTP ' + res.status)); });
@@ -300,13 +310,147 @@
     var step = $('#step'); if (step) step.textContent = state.progress.step;
   }
 
-  function flashError(msg) {
+  function flashError(msg) { flashMsg(msg, 'flash'); }
+  function flashOk(msg) { flashMsg(msg, 'flash ok'); }
+  function flashMsg(msg, cls) {
     var box = $('#flash');
     if (!box) return;
+    box.className = cls;
     box.textContent = msg;
     box.hidden = false;
-    clearTimeout(flashError._t);
-    flashError._t = setTimeout(function () { box.hidden = true; }, 8000);
+    clearTimeout(flashMsg._t);
+    flashMsg._t = setTimeout(function () { box.hidden = true; }, 8000);
+  }
+
+  // ---------- progress strip for long operations (update, restart) ----------
+  function showTask(label, pct) {
+    var box = $('#task');
+    if (!box) return;
+    box.hidden = false;
+    $('#task-label').textContent = label;
+    $('#task-pct').textContent = pct + '%';
+    $('#task-fill').style.width = pct + '%';
+  }
+  function hideTask() {
+    var box = $('#task');
+    if (box) box.hidden = true;
+  }
+
+  // ---------- self-update ----------
+  function updateErrText(code) {
+    var key = 'update.err.' + String(code || 'unknown');
+    var dict = S[state.lang] || S.en;
+    return dict[key] !== undefined ? t(key) : t('update.err.unknown');
+  }
+
+  function renderUpdBadge() {
+    var wrap = $('#upd');
+    var badge = $('#upd-badge');
+    if (!wrap || !badge) return;
+    if (!state.upd.supported) { wrap.hidden = true; return; }
+    wrap.hidden = false;
+    if (state.upd.updateAvailable && !state.upd.running) {
+      badge.className = 'upd-badge on';
+      badge.textContent = t('update.available');
+      badge.hidden = false;
+    } else if (!state.upd.running) {
+      badge.hidden = true;
+    }
+  }
+
+  function refreshUpdateStatus() {
+    fetch('/api/update/status')
+      .then(function (r) { return r.json(); })
+      .then(function (st) {
+        state.upd = Object.assign({}, state.upd, st, { running: state.upd.running });
+        renderUpdBadge();
+      })
+      .catch(function () { /* the button stays, it just reports on click */ });
+  }
+
+  function waitForServer(tries) {
+    fetch('/', { cache: 'no-store' })
+      .then(function (r) {
+        if (r.ok) { location.reload(); return; }
+        throw new Error('down');
+      })
+      .catch(function () {
+        if (tries <= 0) {
+          hideTask();
+          state.upd.running = false;
+          var btn = $('#upd-btn');
+          if (btn) btn.disabled = false;
+          flashError(updateErrText('restart'));
+          refreshUpdateStatus();
+          return;
+        }
+        setTimeout(function () { waitForServer(tries - 1); }, 1500);
+      });
+  }
+
+  function runUpdate() {
+    if (state.upd.running) return;
+    state.upd.running = true;
+    renderUpdBadge();
+    var btn = $('#upd-btn');
+    if (btn) btn.disabled = true;
+    showTask(t('update.step.check'), 5);
+
+    fetch('/api/update', { method: 'POST' })
+      .then(function (res) {
+        if (!res.ok) {
+          return res.json().then(function (j) { throw new Error(j.error || 'unknown'); }, function () { throw new Error('unknown'); });
+        }
+        if (!res.body || !res.body.getReader) throw new Error('unknown');
+        var reader = res.body.getReader();
+        var decoder = new TextDecoder();
+        var buffer = '';
+        function handle(obj) {
+          if (obj.type === 'step') {
+            showTask(t('update.step.' + obj.step) || obj.step, typeof obj.pct === 'number' ? obj.pct : 10);
+          } else if (obj.type === 'error') {
+            throw new Error(obj.code || 'unknown');
+          } else if (obj.type === 'done') {
+            if (obj.updated) {
+              showTask(t('update.restarting'), 100);
+              waitForServer(40);
+            } else {
+              hideTask();
+              state.upd.running = false;
+              state.upd.updateAvailable = false;
+              if (btn) btn.disabled = false;
+              renderUpdBadge();
+              var badge = $('#upd-badge');
+              if (badge) {
+                badge.className = 'upd-badge ok';
+                badge.textContent = t('update.none');
+                badge.hidden = false;
+                setTimeout(function () { if (!state.upd.updateAvailable) badge.hidden = true; }, 6000);
+              }
+            }
+          }
+        }
+        function pump() {
+          return reader.read().then(function (r) {
+            if (r.done) return;
+            buffer += decoder.decode(r.value, { stream: true });
+            var parts = buffer.split('\n');
+            buffer = parts.pop();
+            parts.forEach(function (line) {
+              if (line.trim()) handle(JSON.parse(line));
+            });
+            return pump();
+          });
+        }
+        return pump();
+      })
+      .catch(function (err) {
+        hideTask();
+        state.upd.running = false;
+        if (btn) btn.disabled = false;
+        renderUpdBadge();
+        flashError(updateErrText(err && err.message));
+      });
   }
 
   // ---------- report ----------
@@ -548,6 +692,13 @@
     sec.appendChild(head);
     sec.appendChild(el('p', { class: 'muted', text: t('ai.lead') }));
 
+    if (state.ai.loading || state.ai.asking) {
+      sec.appendChild(el('div', { class: 'ai-progress' }, [
+        el('div', { class: 'bar indet' }, [el('i')]),
+        el('p', { class: 'step', text: state.ai.loading ? t('ai.analyzing') : t('ai.thinking') }),
+      ]));
+    }
+
     if (state.ai.status && state.ai.status.needsKey) {
       sec.appendChild(el('p', { class: 'ai-warn', text: t('ai.needsKey', { key: state.ai.status.needsKey }) }));
     } else if (state.ai.status) {
@@ -661,6 +812,127 @@
       });
   }
 
+  // ---------- site connections ----------
+  function loadConns() {
+    try { return JSON.parse(localStorage.getItem('sl.conns') || '[]'); } catch (e) { return []; }
+  }
+  function saveConns(list) {
+    try { localStorage.setItem('sl.conns', JSON.stringify(list)); } catch (e) { /* private mode */ }
+  }
+  /** "Authorization: Bearer x" lines → { Authorization: 'Bearer x' } (max 20, no newlines). */
+  function parseHeaderLines(text) {
+    var out = {};
+    String(text || '').split('\n').forEach(function (line) {
+      var i = line.indexOf(':');
+      if (i > 0 && Object.keys(out).length < 20) {
+        var k = line.slice(0, i).trim();
+        var v = line.slice(i + 1).trim();
+        if (k && v && k.length <= 128 && v.length <= 4096) out[k] = v;
+      }
+    });
+    return out;
+  }
+
+  function testConn(c, btn, out) {
+    var old = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = t('connect.testing');
+    out.hidden = false;
+    out.className = 'conn-result muted';
+    out.textContent = '…';
+    postJson('/api/ping', { url: c.url, headers: parseHeaderLines(c.headersText) })
+      .then(function (r) {
+        btn.disabled = false;
+        btn.textContent = old;
+        if (r && r.ok) {
+          out.className = 'conn-result ok';
+          out.textContent = '✓ ' + t('connect.ok') + ' · ' + r.status + (r.title ? ' · ' + r.title : '') + ' · ' + r.timeMs + ' ms';
+        } else {
+          out.className = 'conn-result bad';
+          out.textContent = '✗ ' + t('connect.fail') + (r && r.error ? ' — ' + r.error : '');
+        }
+      })
+      .catch(function () {
+        btn.disabled = false;
+        btn.textContent = old;
+        out.className = 'conn-result bad';
+        out.textContent = '✗ ' + t('connect.fail');
+      });
+  }
+
+  function connCard() {
+    var wrap = el('section', { class: 'block conn' });
+    wrap.appendChild(el('h2', { class: 'h2', text: t('connect.title') }));
+    wrap.appendChild(el('p', { class: 'lead small', text: t('connect.lead') }));
+
+    var list = loadConns();
+    var listBox = el('div', { class: 'conn-list' });
+    function renderList() {
+      listBox.innerHTML = '';
+      if (!list.length) {
+        listBox.appendChild(el('p', { class: 'muted', text: t('connect.empty') }));
+        return;
+      }
+      list.forEach(function (c, idx) {
+        var result = el('span', { class: 'conn-result', hidden: true });
+        var info = el('div', { class: 'conn-info' }, [
+          el('b', { class: 'conn-name', text: c.name || c.url }),
+          el('span', { class: 'conn-url mono', text: c.url }),
+          result,
+        ]);
+        var testBtn = el('button', { class: 'btn small', type: 'button', text: t('connect.test') });
+        testBtn.addEventListener('click', function () { testConn(c, testBtn, result); });
+        var auditBtn = el('button', { class: 'btn small primary', type: 'button', text: t('connect.audit') });
+        auditBtn.addEventListener('click', function () {
+          state.auditHeaders = parseHeaderLines(c.headersText);
+          var u = $('#url');
+          if (u) { u.value = c.url; }
+          try { localStorage.setItem('sl.url', c.url); } catch (e) { /* ignore */ }
+          start(false);
+        });
+        var del = el('button', { class: 'btn small ghost', type: 'button', 'aria-label': t('connect.remove'), text: '×' });
+        del.addEventListener('click', function () {
+          list.splice(idx, 1);
+          saveConns(list);
+          renderList();
+        });
+        listBox.appendChild(el('div', { class: 'conn-row' }, [
+          info,
+          el('div', { class: 'row conn-actions' }, [testBtn, auditBtn, del]),
+        ]));
+      });
+    }
+    renderList();
+
+    var nameI = el('input', { class: 'text', type: 'text', 'data-t-placeholder': 'connect.namePh' });
+    var urlI = el('input', { class: 'text mono', type: 'text', dir: 'ltr', placeholder: 'https://…' });
+    var accI = el('textarea', { class: 'text conn-acc', rows: '2', 'data-t-placeholder': 'connect.accessPh', dir: 'ltr', spellcheck: 'false' });
+    var saveBtn = el('button', { class: 'btn primary', type: 'button', text: t('connect.save') });
+    saveBtn.addEventListener('click', function () {
+      var u = urlI.value.trim();
+      if (!u) { flashError(t('connect.needUrl')); return; }
+      list.push({ name: nameI.value.trim() || u, url: u, headersText: accI.value });
+      saveConns(list);
+      renderList();
+      nameI.value = '';
+      urlI.value = '';
+      accI.value = '';
+      flashOk(t('connect.saved'));
+    });
+    wrap.appendChild(listBox);
+    wrap.appendChild(el('div', { class: 'conn-form' }, [
+      el('div', { class: 'opts' }, [
+        el('div', { class: 'opt' }, [el('label', { class: 'label', text: t('connect.name') }), nameI]),
+        el('div', { class: 'opt' }, [el('label', { class: 'label', text: t('connect.url') }), urlI]),
+      ]),
+      el('label', { class: 'label', text: t('connect.access') }),
+      accI,
+      el('p', { class: 'muted conn-help', text: t('connect.accessHelp') }),
+      el('div', { class: 'row' }, [saveBtn]),
+    ]));
+    return wrap;
+  }
+
   // ---------- downloads ----------
   function download(endpoint, report, filename, type) {
     return fetch(endpoint, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ report: report, lang: state.lang }) })
@@ -709,6 +981,10 @@
       .then(function (r) { return r.json(); })
       .then(function (s) { state.ai.status = s; })
       .catch(function () { /* the panel still works without the badge */ });
+
+    var updBtn = $('#upd-btn');
+    if (updBtn) updBtn.addEventListener('click', runUpdate);
+    refreshUpdateStatus();
 
     applyLang(saved);
   });
