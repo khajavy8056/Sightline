@@ -101,6 +101,20 @@ function headersToObject(h: globalThis.Headers): Headers {
 let requestGuard: ((url: URL) => Promise<void>) | null = null;
 export function setRequestGuard(fn: ((url: URL) => Promise<void>) | null): void { requestGuard = fn; }
 
+/**
+ * Extra request headers for a "site connection" (an Authorization or Cookie header for a site
+ * behind login). Set by runAudit and applied ONLY to requests whose origin matches the audited
+ * site's origin, so the credentials never leak to CDNs, third-party APIs or linked sites.
+ */
+let siteHeaders: { origin: string; headers: Record<string, string> } | null = null;
+export function setSiteHeaders(origin: string | null, headers: Record<string, string> | null): void {
+  siteHeaders = origin && headers && Object.keys(headers).length ? { origin, headers } : null;
+}
+function siteHeadersFor(url: string): Record<string, string> {
+  if (!siteHeaders) return {};
+  try { return new URL(url).origin === siteHeaders.origin ? siteHeaders.headers : {}; } catch { return {}; }
+}
+
 /** Fetch with manual redirect following so the full chain can be reported. */
 export async function fetchUrl(url: string, opts: FetchOptions = {}): Promise<FetchResult> {
   const {
@@ -133,6 +147,7 @@ export async function fetchUrl(url: string, opts: FetchOptions = {}): Promise<Fe
           'user-agent': userAgent,
           accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
           'accept-language': 'en-US,en;q=0.9',
+          ...siteHeadersFor(current),
           ...headers,
         },
       });

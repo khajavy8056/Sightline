@@ -16,7 +16,8 @@
 # The first run sets everything up; every run starts the graphical app on
 # http://localhost:<port> — English + Persian, charts and the free offline AI
 # analysis. On Termux it also installs a home-screen icon (needs the
-# Termux:Widget add-on from F-Droid). Ctrl+C stops the server.
+# Termux:Widget add-on from F-Droid). Every run pulls the latest changes
+# from GitHub and rebuilds when needed. Ctrl+C stops the server.
 set -euo pipefail
 
 PORT=4319
@@ -28,7 +29,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --port) PORT="${2:?--port needs a number}"; shift 2 ;;
     --reinstall) REINSTALL=1; shift ;;
-    -h|--help) sed -n '2,19p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//' || true; exit 0 ;;
+    -h|--help) sed -n '2,20p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//' || true; exit 0 ;;
     *) echo "Unknown option: $1 (try --help)" >&2; exit 2 ;;
   esac
 done
@@ -66,11 +67,29 @@ fi
 cd "$SCRIPT_DIR"
 URL="http://localhost:$PORT"
 
+# ── 0b) pull the latest changes (the installer doubles as the updater) ──
+if [ -d .git ] && [ -z "${SIGHTLINE_PULLED:-}" ]; then
+  OLD_SHA=$(git rev-parse HEAD 2>/dev/null || echo none)
+  # Only pull when the branch has a real upstream — without one, `git pull`
+  # would merge whatever happens to be in FETCH_HEAD (possibly another branch).
+  if git rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null 2>&1; then
+    git pull --ff-only --quiet 2>/dev/null || true
+  fi
+  NEW_SHA=$(git rev-parse HEAD 2>/dev/null || echo none)
+  if [ "$OLD_SHA" != "$NEW_SHA" ] && [ -f termux.sh ]; then
+    export SIGHTLINE_PULLED=1
+    exec bash ./termux.sh ${ARGS[@]+"${ARGS[@]}"}
+  fi
+fi
+BUILT_SHA=$(cat out/.built-sha 2>/dev/null || true)
+NOW_SHA=$(git rev-parse HEAD 2>/dev/null || echo none)
+STALE=0
+if [ "$BUILT_SHA" != "$NOW_SHA" ]; then STALE=1; fi
+
 # ── 1) Termux? install the prerequisites ─────────────────────────────
 if [ "$IS_TERMUX" = 1 ]; then
   need=""
-  command -v node >/dev/null 2>&1 || need="$need nodejs"
-  command -v npm  >/dev/null 2>&1 || need="$need nodejs"
+  if ! command -v node >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; then need="$need nodejs"; fi
   command -v git  >/dev/null 2>&1 || need="$need git"
   if [ -n "$need" ]; then
     echo "▸ Termux: installing$need (the only slow part on a fresh phone)…"
@@ -95,19 +114,20 @@ if [ "$NODE_MAJOR" -lt 20 ]; then
 fi
 
 # ── 3) dependencies + build (only when missing, or --reinstall) ─────
-if [ "$REINSTALL" = 1 ] || [ ! -d node_modules ]; then
+if [ "$REINSTALL" = 1 ] || [ ! -d node_modules ] || [ "$STALE" = 1 ]; then
   echo "▸ Installing npm dependencies (Electron download is skipped — it is not needed here)…"
   npm install --ignore-scripts
   FIRST_RUN=1
 fi
 
-if [ "$REINSTALL" = 1 ] || [ ! -f out/cli/sightline.js ] || [ ! -f out/webui/page.html ]; then
+if [ "$REINSTALL" = 1 ] || [ ! -f out/cli/sightline.js ] || [ ! -f out/webui/page.html ] || [ "$STALE" = 1 ]; then
   echo "▸ Building (first time takes about a minute)…"
   if ! npm run build; then
     echo "▸ Full build unavailable (no Electron types) — building the CLI, engine and app server only…"
     node scripts/prepare-install.mjs
     node scripts/copy-assets.mjs
   fi
+  if [ -d .git ]; then git rev-parse HEAD > out/.built-sha 2>/dev/null || true; fi
   FIRST_RUN=1
 fi
 

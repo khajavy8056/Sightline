@@ -157,6 +157,17 @@ On Termux it also installs a **“Sightline” home-screen icon**: install the *
 add-on from F-Droid once, add its widget to the home screen, and tapping the icon starts the app
 and opens it in the browser. (A fresh Termux without `curl`: run `pkg install curl` first.)
 
+Inside the app:
+
+- **⟳ Check for updates** (header) pulls the connected repository, reinstalls when the
+  lockfile changed, rebuilds and restarts — with a step-by-step progress bar. `termux.sh`
+  also pulls and rebuilds on every run, so re-running the one-liner updates too.
+- **Site connections** (home page) saves your address with optional access headers
+  (`Authorization`, `Cookie`) — *Test* shows status, title and timing; *Audit* runs with those
+  headers. They are sent only to that site's own origin and stored only in the browser.
+- Every long operation shows progress: the audit bar, an indeterminate bar for the AI analysis
+  and follow-up questions, and the update strip.
+
 **Command line**
 
 ```bash

@@ -1,4 +1,4 @@
-import { normalizeInputUrl, failedCategory, fetchUrl } from './util';
+import { normalizeInputUrl, failedCategory, fetchUrl, setSiteHeaders } from './util';
 import { loadPage, clean } from './page';
 import { discoverSite, crawl, type SiteInfo } from './site';
 import { auditSeo } from './seo';
@@ -41,7 +41,7 @@ export const DEFAULT_OPTIONS: Omit<SL.AuditOptions, 'url'> = {
   maxPages: DEFAULT_MAX_PAGES, maxLinks: DEFAULT_MAX_LINKS, modules: ALL_MODULES, memoryIterations: 8, device: 'iphone',
 };
 
-export async function runAudit(
+async function runAuditInner(
   input: Partial<SL.AuditOptions> & { url: string },
   browser: SL.BrowserRunner | null,
   onProgress: (p: SL.Progress) => void = () => undefined,
@@ -71,6 +71,10 @@ export async function runAudit(
   if (cfg?.modules?.length) opts.modules = cfg.modules.filter((m): m is SL.CategoryKey => ALL_MODULES.includes(m));
   if (cfg) opts.modules = [...new Set<SL.CategoryKey>([...opts.modules, 'rules'])];
   if (opts.failOn === undefined && cfg?.failOn) opts.failOn = cfg.failOn;
+  // Site connection: apply the access headers to this origin only (see setSiteHeaders).
+  try {
+    if (opts.headers && Object.keys(opts.headers).length) setSiteHeaders(new URL(opts.url).origin, opts.headers);
+  } catch { /* invalid URL — the fetch below reports it */ }
   const started = Date.now();
   const modules = opts.modules.filter((m) => browser || !BROWSER_MODULES.includes(m));
   const steps = modules.length + 2;
@@ -193,6 +197,20 @@ export async function runAudit(
     if (sm.urls.length) result.generatedSitemap = { xml: sm.xml, urls: sm.urls.length, existing: base.sitemap.ok, skipped: sm.skipped };
   }
   return result;
+}
+
+/** Public entry point — clears the site-connection headers even when the audit fails. */
+export async function runAudit(
+  input: Partial<SL.AuditOptions> & { url: string },
+  browser: SL.BrowserRunner | null,
+  onProgress: (p: SL.Progress) => void = () => undefined,
+  signal?: { cancelled: boolean },
+): Promise<SL.Report> {
+  try {
+    return await runAuditInner(input, browser, onProgress, signal);
+  } finally {
+    setSiteHeaders(null, null);
+  }
 }
 
 export { findUnusedCode, formatUnusedLog, stripComments, type UnusedReport, type UnusedFinding, type UnusedOptions } from './unused-code';
