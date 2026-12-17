@@ -22,7 +22,9 @@ import { STRINGS, FA_HINTS } from './locales';
 import { analyzeReport, askAboutReport, resolveAiConfig, aiStatus } from '../engine/ai';
 import type { AddressInfo } from 'node:net';
 import { execFile, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { fetchUrl } from '../engine/util';
+import { diffReports } from '../engine/compare';
 
 export interface ServeOptions {
   port?: number;
@@ -202,6 +204,31 @@ export async function startServer(options: ServeOptions = {}): Promise<{ url: st
     return json(res, 404, { error: 'Not found' });
   }
 
+  // ---------- per-URL report snapshots: the raw material for the Re-check comparison ----------
+  const REPORTS_DIR = path.join(path.resolve(__dirname, '..', '..'), 'out', 'reports');
+  function snapshotFile(target: string): string {
+    const key = target.trim().toLowerCase().replace(/[#?].*$/, '').replace(/\/+$/, '');
+    return path.join(REPORTS_DIR, createHash('sha256').update(key).digest('hex').slice(0, 24) + '.json');
+  }
+  async function loadSnapshot(target: string): Promise<SL.Report | null> {
+    try {
+      const raw = await fs.promises.readFile(snapshotFile(target), 'utf8');
+      const parsed = JSON.parse(raw) as { current?: SL.Report };
+      return parsed && parsed.current ? parsed.current : null;
+    } catch {
+      return null;
+    }
+  }
+  async function saveSnapshot(target: string, current: SL.Report, previous: SL.Report | null): Promise<void> {
+    try {
+      await fs.promises.mkdir(REPORTS_DIR, { recursive: true });
+      // Keep exactly two generations so the file cannot grow without bound.
+      await fs.promises.writeFile(snapshotFile(target), JSON.stringify({ current, previous }), 'utf8');
+    } catch {
+      /* a snapshot must never fail an audit */
+    }
+  }
+
   async function audit(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     let body: Record<string, unknown>;
     try {
@@ -247,6 +274,7 @@ export async function startServer(options: ServeOptions = {}): Promise<{ url: st
         }
         if (!n) headers = undefined;
       }
+      const previous = await loadSnapshot(target);
       const report = await runAudit({
         url: target,
         modules,
@@ -256,7 +284,9 @@ export async function startServer(options: ServeOptions = {}): Promise<{ url: st
         cloudflareToken: process.env.CLOUDFLARE_API_TOKEN,
         ...(headers ? { headers } : {}),
       }, null, (p) => write({ type: 'progress', step: p.step, pct: p.pct }), cancelled);
-      write({ type: 'report', report });
+      const diff = previous ? diffReports(previous, report) : null;
+      await saveSnapshot(target, report, previous);
+      write({ type: 'report', report, diff });
     } catch (err) {
       write({ type: 'error', error: (err as Error).message });
     } finally {

@@ -1,4 +1,4 @@
-import { check, category } from './util';
+import { check, category, fetchUrl } from './util';
 import { clean, type Page } from './page';
 import type { SiteInfo } from './site';
 import { socialChecks } from './social';
@@ -15,7 +15,7 @@ export interface SeoData {
   pagesCrawled: number;
 }
 
-export function auditSeo(page: Page, site: SiteInfo, extraChecks: SL.Check[] = []): SL.Category<SeoData> {
+export async function auditSeo(page: Page, site: SiteInfo, extraChecks: SL.Check[] = []): Promise<SL.Category<SeoData>> {
   const { $, finalUrl, headers } = page;
   const checks: SL.Check[] = [];
 
@@ -52,14 +52,34 @@ export function auditSeo(page: Page, site: SiteInfo, extraChecks: SL.Check[] = [
 
   // Canonical
   const canonicals = $('link[rel="canonical" i]').map((_, el) => $(el).attr('href') || '').get();
+  let canonicalAbs: string | null = null;
   if (canonicals.length === 0) {
     checks.push(check('seo.canonical', 'Canonical URL', 'warn', 'No canonical link.', { weight: 2, fix: 'Add <link rel="canonical" href="…"> pointing to the preferred URL.' }));
   } else if (canonicals.length > 1) {
     checks.push(check('seo.canonical', 'Canonical URL', 'fail', 'Multiple canonical tags conflict.', { weight: 2, items: canonicals }));
   } else {
-    const abs = new URL(canonicals[0], finalUrl).href;
-    const self = abs.replace(/\/$/, '') === finalUrl.replace(/\/$/, '');
-    checks.push(check('seo.canonical', 'Canonical URL', self ? 'pass' : 'info', self ? 'Self-referencing canonical.' : `Canonicalised to ${abs}`, { weight: 2 }));
+    canonicalAbs = new URL(canonicals[0], finalUrl).href;
+    const self = canonicalAbs.replace(/\/$/, '') === finalUrl.replace(/\/$/, '');
+    checks.push(check('seo.canonical', 'Canonical URL', self ? 'pass' : 'info', self ? 'Self-referencing canonical.' : `Canonicalised to ${canonicalAbs}`, { weight: 2 }));
+  }
+
+  // Deeper: does the canonical target itself work? A canonical that points at a broken URL
+  // makes Google drop the page instead of trusting the declaration — a fix that looks right
+  // in the HTML but does not take effect.
+  if (canonicalAbs) {
+    const selfRef = canonicalAbs.replace(/\/$/, '') === finalUrl.replace(/\/$/, '');
+    let sameOrigin = false;
+    try { sameOrigin = new URL(canonicalAbs).origin === new URL(finalUrl).origin; } catch { /* invalid URL */ }
+    if (selfRef) {
+      checks.push(check('seo.canonical-target', 'Canonical target reachable', 'pass', 'Self-referencing — the target is this page.', { weight: 1 }));
+    } else if (!sameOrigin) {
+      checks.push(check('seo.canonical-target', 'Canonical target reachable', 'info', `Points to another origin (${new URL(canonicalAbs).origin}) — not fetched.`, { weight: 1 }));
+    } else {
+      const cres = await fetchUrl(canonicalAbs, { timeout: 8000, readBody: false });
+      checks.push(cres.status >= 400 || cres.status === 0
+        ? check('seo.canonical-target', 'Canonical target reachable', 'fail', `Canonical URL responds ${cres.status || 'with an error'} — Google treats the page as mis-declared.`, { weight: 1.5, current: canonicalAbs, fix: 'Point the canonical at a URL that returns 200, or make it self-referencing.' })
+        : check('seo.canonical-target', 'Canonical target reachable', 'pass', `Target responds ${cres.status}.`, { weight: 1.5 }));
+    }
   }
 
   // Indexability
@@ -90,6 +110,27 @@ export function auditSeo(page: Page, site: SiteInfo, extraChecks: SL.Check[] = [
   else checks.push(noAlt.length
     ? check('seo.alt', 'Image alt text', noAlt.length / imgs.length > 0.2 ? 'fail' : 'warn', `${noAlt.length} of ${imgs.length} images missing alt.`, { items: noAlt.slice(0, 25), fix: 'Add descriptive alt text (alt="" for decorative images).' })
     : check('seo.alt', 'Image alt text', 'pass', `All ${imgs.length} images have alt attributes.`));
+
+  // The deeper half of the same question: alt attributes exist, but is the text worth anything?
+  // This is the classic "fixed but not really" case — alt="image" on every image passes the
+  // presence check while telling Google and screen readers nothing.
+  const GENERIC_ALT = /^(image|photo|picture|img|icon|logo|banner|screenshot|graphic|untitled|alt|new|image \d+|photo \d+|picture \d+|dsc\d*)$/i;
+  const weakAlts: string[] = [];
+  if (imgs.length && noAlt.length < imgs.length) {
+    imgs.each((_, el) => {
+      const alt = ($(el).attr('alt') ?? '').trim();
+      if (!alt) return; // missing alt belongs to seo.alt; alt="" is correct for decorative images
+      const src = $(el).attr('src') || '';
+      const stem = (src.split('/').pop() || '').replace(/\.[a-z0-9]+$/i, '');
+      const generic = GENERIC_ALT.test(alt) || alt.length <= 2 || (stem.length > 2 && alt.toLowerCase() === stem.toLowerCase());
+      if (generic) weakAlts.push(`"${alt}" → ${src || '(inline)'}`);
+    });
+    if (weakAlts.length) {
+      checks.push(check('seo.alt-quality', 'Image alt text quality', 'warn', `${weakAlts.length} image(s) carry placeholder-style alt text that describes nothing.`, { items: weakAlts.slice(0, 25), weight: 0.5, fix: 'Describe what the image actually shows — or use alt="" if it is purely decorative.' }));
+    } else {
+      checks.push(check('seo.alt-quality', 'Image alt text quality', 'pass', 'Alt text that is present is descriptive.', { weight: 0.5 }));
+    }
+  }
 
   // Content depth
   const body = $('body').clone();

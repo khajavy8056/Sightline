@@ -102,16 +102,16 @@ It ships as:
 | Audit | Highlights | Where it runs |
 |---|---|---|
 | **Lighthouse-style scores** | Performance, Accessibility, Best Practices and SEO (0–100) on a throttled mobile or desktop profile, including Speed Index | Desktop |
-| **SEO** | Title, meta description, headings, canonical, robots.txt, noindex, XML sitemap, JSON-LD, Open Graph and Twitter/X card checks (tag text length, image URL and size, og:url vs canonical), duplicate titles across a crawl | Desktop · Web · CLI |
+| **SEO** | Title, meta description, headings, canonical, robots.txt, noindex, XML sitemap, JSON-LD, Open Graph and Twitter/X card checks (tag text length, image URL and size, og:url vs canonical), duplicate titles across a crawl, alt-text quality and a canonical that actually resolves | Desktop · Web · CLI |
 | **Core Web Vitals** | LCP, FCP, CLS, TBT, TTFB, page weight, JavaScript size, console errors, failed requests | Desktop |
 | **Code coverage** | Unused JavaScript and CSS per file, like the Chrome DevTools Coverage tab | Desktop |
-| **Broken links** | Every `<a href>`: 404/5xx, redirect chains, empty and `javascript:` links, missing link text, unsafe `target=_blank` | Desktop · Web · CLI |
+| **Broken links** | Every `<a href>`: 404/5xx, redirect chains, empty and `javascript:` links, missing link text, unsafe `target=_blank`, in-page `#anchors` with no matching id | Desktop · Web · CLI |
 | **Hreflang** | ISO 639-1 / 3166-1 codes, `x-default`, self-reference, conflicts and **return tags** verified on every language version | Desktop · Web · CLI |
 | **Memory leaks** | JS heap, DOM nodes, event listeners, timers and detached nodes across repeated use, behind a safety confirmation | Desktop |
 | **iPhone & iPad** | iOS Safari emulation: 44 pt tap targets, input auto-zoom, safe areas, `100vh`, touch icon, Universal Links, device screenshot | Desktop |
-| **Website health** | HTTPS, TLS expiry and version, HSTS, CSP, clickjacking, cookies, compression, caching, HTTP/3, mixed content, accessibility basics | Desktop · Web · CLI |
+| **Website health** | HTTPS, TLS expiry and version, HSTS in depth (max-age / includeSubDomains / preload), CSP, clickjacking, cookies (Secure / SameSite / HttpOnly on session cookies), compression, caching, HTTP/3, mixed content, mobile viewport, accessibility basics | Desktop · Web · CLI |
 | **Cloudflare & DNS** | Proxy detection, edge caching, minimum TLS, origin-IP exposure, DNSSEC, CAA, SPF/DMARC, optional zone-settings review via API | Desktop · Web · CLI |
-| **Cloudflare security** | CSP quality, Referrer/Permissions-Policy, nosniff, COOP, `security.txt`, SPF `-all` / DMARC `p=reject` / MTA-STS, subdomain takeover, origins revealed by certificate-transparency logs; with a token: WAF managed rules, rate limiting, Bot Fight Mode, leaked-credential detection | Desktop · Web · CLI |
+| **Cloudflare security** | CSP quality, Referrer/Permissions-Policy, nosniff, COOP, `security.txt`, SPF `-all` / DMARC `p=reject` / MTA-STS, subdomain takeover, CORS origins reflected with credentials, origins revealed by certificate-transparency logs; with a token: WAF managed rules, rate limiting, Bot Fight Mode, leaked-credential detection | Desktop · Web · CLI |
 | **Exposed secrets** | 51 kinds of API keys, tokens, private keys and database passwords in the page, scripts and **public source maps**, plus leaked `.env`, `.git` and other files; also folders and full **Git history**; optional read-only key verification | Desktop · Web · CLI |
 
 ## ⬇️ Download
@@ -346,6 +346,12 @@ Switch to the neutral house style in **Settings → Report style**.
 Reports from the graphical app are available in **English or Persian (RTL)** with a Persian
 explanation for every finding; the whole system is documented in Persian in
 [docs/report-fa.html](docs/report-fa.html).
+
+**Re-check after fixes**: press **Re-check** on any report to run the same audit again. The new
+result is compared with the previous run of that address and the report opens with a comparison
+panel — **Fixed**, **Improved**, **Still broken**, **New problems** and **Gone (item removed)** —
+together with the score change, so it is immediately visible whether a fix worked and whether it
+broke anything else. The panel follows the language switch (English/Persian, RTL).
 
 ## ✅ Launch-day test plan
 

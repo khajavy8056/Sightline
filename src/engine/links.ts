@@ -22,6 +22,7 @@ export async function auditLinks(page: Page, maxLinks: number, log: (s: string) 
   const rows = new Map<string, LinkRow>();
   const empty: string[] = [];
   const jsLinks: string[] = [];
+  const fragments: string[] = [];
   const noText: string[] = [];
   const generic: string[] = [];
   const unsafeBlank: string[] = [];
@@ -40,7 +41,8 @@ export async function auditLinks(page: Page, maxLinks: number, log: (s: string) 
     }
     if (href === '#' || href === '') { empty.push(`${label || '(no text)'} → "${href}"`); return; }
     if (/^javascript:/i.test(href)) { jsLinks.push(`${label || '(no text)'} → ${href.slice(0, 60)}`); return; }
-    if (/^(mailto:|tel:|sms:|#)/i.test(href)) return;
+    if (/^(mailto:|tel:|sms:)/i.test(href)) return;
+    if (href.startsWith('#')) { if (href.length > 1) fragments.push(href.slice(1)); return; }
     let abs: string;
     try { abs = stripHash(new URL(href, finalUrl).href); } catch { empty.push(`${label}: invalid href ${href}`); return; }
     if (!/^https?:/i.test(abs)) return;
@@ -51,6 +53,18 @@ export async function auditLinks(page: Page, maxLinks: number, log: (s: string) 
     if (finalUrl.startsWith('https:') && abs.startsWith('http:')) insecure.push(abs);
     if (!rows.has(abs)) rows.set(abs, { href: abs, text: label, internal: sameSite(abs, finalUrl), nofollow: /nofollow|ugc|sponsored/.test(rel) });
   });
+
+  // In-page anchors: a href="#x" with no matching id lands the reader at the top instead.
+  if (fragments.length) {
+    const ids = new Set<string>();
+    $('[id]').each((_, el) => { ids.add(String($(el).attr('id'))); });
+    $('a[name]').each((_, el) => { ids.add(String($(el).attr('name'))); });
+    const unique = [...new Set(fragments)];
+    const missing = unique.filter((f) => { try { return !ids.has(decodeURIComponent(f)); } catch { return true; } });
+    checks.push(missing.length
+      ? check('links.anchor', 'In-page anchor targets', 'warn', `${missing.length} of ${unique.length} in-page link(s) point at an id that does not exist on this page.`, { items: missing.map((m) => `#${m}`), fix: 'Add the matching id attribute, or drop the fragment — the link currently jumps to the top.' })
+      : check('links.anchor', 'In-page anchor targets', 'pass', `All ${unique.length} in-page link(s) have a matching id on the page.`));
+  }
 
   const all = [...rows.values()];
   const internal = all.filter((r) => r.internal);

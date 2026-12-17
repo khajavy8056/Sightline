@@ -109,6 +109,39 @@ function headerChecks(h: Record<string, string>, checks: SL.Check[]): Record<str
   return { 'content-security-policy': csp, 'referrer-policy': get('referrer-policy'), 'permissions-policy': get('permissions-policy'), 'x-content-type-options': get('x-content-type-options'), 'cross-origin-opener-policy': coop };
 }
 
+// ---------------------------------------------------------------- CORS
+
+/**
+ * What an Access-Control-Allow-Origin answer means, from the point of view of a foreign site.
+ * `probeOrigin` is the Origin we deliberately sent; if the server echoes it back together with
+ * Allow-Credentials, any website can read that user's signed-in responses.
+ */
+export function corsVerdict(
+  acao: string | null,
+  acac: string | null,
+  probeOrigin: string,
+): { status: SL.Status; detail: string; fix: string } {
+  const cred = (acac || '').toLowerCase() === 'true';
+  if (!acao) {
+    return { status: 'info', detail: 'No Access-Control-Allow-Origin — other sites cannot read these responses (normal for same-origin-only sites).', fix: '' };
+  }
+  if (acao === 'null') {
+    return { status: 'warn', detail: 'ACAO: "null" — any sandboxed page can read the response.', fix: 'Replace "null" with an explicit list of trusted origins.' };
+  }
+  if (acao === '*') {
+    return cred
+      ? { status: 'warn', detail: 'ACAO: * together with Allow-Credentials: true — browsers reject this combination, so credentialed calls are broken.', fix: 'Either drop Allow-Credentials or list explicit origins.' }
+      : { status: 'info', detail: 'ACAO: * — readable by any site, but without cookies (typical for a public API).', fix: '' };
+  }
+  if (acao.split(',').map((s) => s.trim()).includes(probeOrigin)) {
+    return cred
+      ? { status: 'fail', detail: 'Reflects ANY origin together with Allow-Credentials: true — any website can read signed-in users\' responses.', fix: 'Answer with a fixed list of trusted origins instead of echoing whatever asks.' }
+      : { status: 'warn', detail: 'Echoes back whatever origin asks (without credentials). Fine only if every response is public.', fix: 'List the exact origins that need access.' };
+  }
+  const origins = acao.split(',').map((s) => s.trim()).filter(Boolean);
+  return { status: 'pass', detail: `Restricted to ${origins.length} origin(s): ${origins.slice(0, 3).join(', ')}${origins.length > 3 ? '…' : ''}`, fix: '' };
+}
+
 // ---------------------------------------------------------------- security.txt
 
 export function parseSecurityTxt(body: string): { contact: string[]; expires: string | null } {
@@ -340,6 +373,18 @@ export async function auditSecurity(page: Page, token: string | undefined, log: 
 
   log('Checking security headers');
   const headers = headerChecks(h, checks);
+
+  // CORS: request the page with a foreign Origin header and see what the server is willing
+  // to hand to it. A reflection plus Allow-Credentials is the dangerous combination.
+  log('Probing CORS policy');
+  const probeOrigin = 'https://sightline-cors-probe.example';
+  const corsRes = await fetchUrl(page.finalUrl, { timeout: 8000, readBody: false, headers: { origin: probeOrigin } });
+  const cors = corsVerdict(
+    corsRes.headers['access-control-allow-origin'] || null,
+    corsRes.headers['access-control-allow-credentials'] || null,
+    probeOrigin,
+  );
+  checks.push(check('sec.cors', 'CORS policy', cors.status, cors.detail, { weight: 1, fix: cors.fix }));
 
   log('Looking for security.txt');
   const sec = await securityTxt(url.origin, checks, now);
